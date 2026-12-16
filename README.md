@@ -1,148 +1,249 @@
-# SYNC — Real-time Collaborative Project Management
+# Taskora — Real-Time Collaborative Project Management
 
-A production-ready MERN stack platform for real-time team task management.
+A full-stack project management platform that helps teams organize projects, manage tasks, collaborate in real time, and track progress from one centralized workspace.
 
-<img width="1335" height="521" alt="image" src="https://github.com/user-attachments/assets/d53b02c0-15a6-4ace-81f7-1699def86985" />
+Taskora combines a modern Next.js frontend with a TypeScript and Express backend, providing secure authentication, role-based access control, real-time updates, file sharing, and collaborative project workflows.
 
+<!-- Add your application screenshots here -->
+<!-- Example: ![Taskora Dashboard](docs/images/dashboard.png) -->
 
-- **Frontend** — Next.js 14 (App Router), TypeScript, Tailwind, Shadcn, Zustand, Zod, React Hook Form, Socket.io-client
-- **Backend** — Express 4, TypeScript, Mongoose, Socket.io, Zod, JWT, bcrypt, Helmet, express-rate-limit
-- **Storage** — MongoDB Atlas, Cloudinary, Resend (email)
-- **Deploy** — Vercel (frontend) + Render (backend)
+## ✨ Key Features
 
-> See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the decision log, and
-> [docs/API.md](docs/API.md) for the full REST/WebSocket reference.
+- **Authentication & Security** — JWT authentication, refresh-token rotation, password reset, and secure password hashing.
+- **Project Management** — Create, update, archive, and manage collaborative projects.
+- **Task Management** — Create, assign, update, filter, search, and organize tasks.
+- **Real-Time Collaboration** — Live task updates, online presence, project rooms, and notifications using Socket.io.
+- **Role-Based Access Control** — Admin, Member, and Viewer permissions.
+- **File Management** — Upload attachments with Cloudinary and access signed download URLs.
+- **Activity Tracking** — Project-level activity logs with pagination.
+- **Responsive Interface** — Modern, mobile-friendly user interface.
+- **Email Notifications** — Password-reset and project-invitation email workflows.
 
----
+## 🛠️ Technology Stack
 
-## Monorepo layout
+| Layer | Technologies |
+|---|---|
+| Frontend | Next.js 14, React, TypeScript |
+| Styling | Tailwind CSS, Shadcn UI |
+| State Management | Zustand |
+| Forms & Validation | React Hook Form, Zod |
+| Backend | Node.js, Express 4, TypeScript |
+| Database | MongoDB, Mongoose |
+| Real-Time | Socket.io |
+| Authentication | JWT, bcrypt |
+| Security | Helmet, express-rate-limit |
+| File Storage | Cloudinary / MinIO |
+| Email | Resend / SMTP |
+| Testing | Jest, Supertest, mongodb-memory-server |
+| Deployment | Vercel, Render |
 
+## 📁 Project Structure
+
+```text
+Taskora/
+├── backend/
+│   ├── src/
+│   │   ├── cache/
+│   │   ├── config/
+│   │   ├── controllers/
+│   │   ├── middleware/
+│   │   ├── models/
+│   │   ├── routes/
+│   │   └── docs/
+│   ├── tests/
+│   └── package.json
+│
+├── frontend/
+│   ├── app/
+│   ├── components/
+│   ├── hooks/
+│   ├── lib/
+│   └── package.json
+│
+├── docs/
+│   ├── ARCHITECTURE.md
+│   ├── API.md
+│   ├── DEPLOY.md
+│   └── ENV.md
+│
+├── docker-compose.yml
+├── render.yaml
+├── vercel.json
+└── README.md
 ```
-SYNC/
-├── backend/         Express + Socket.io API
-├── frontend/        Next.js App Router UI
-├── docs/            Architecture & API documentation
-├── render.yaml      One-click Render deploy for the backend
-└── prd.md           Original assignment
-```
 
-## Quick start (Docker — fully local, no cloud accounts)
+## 🚀 Getting Started
 
-The repo ships a `docker-compose.yml` with **MongoDB**, **MinIO** (S3-compatible,
-replaces Cloudinary), and **Mailpit** (SMTP catcher, replaces Resend).
+### Prerequisites
+
+Make sure you have the following installed:
+
+- Node.js
+- pnpm
+- Git
+- Docker Desktop
+
+### 1. Clone the repository
 
 ```bash
-# 1. Start the local infra
+git clone https://github.com/Amritansh-11/Taskora.git
+cd Taskora
+```
+
+### 2. Start local infrastructure
+
+Taskora provides Docker Compose configuration for local development using MongoDB, MinIO, and Mailpit.
+
+```bash
 docker compose up -d
-
-# 2. Backend
-cd backend
-cp .env.example .env         # defaults already point at the Docker stack
-pnpm install
-pnpm dev                     # http://localhost:4000
-
-# 3. Frontend (new shell)
-cd frontend
-cp .env.example .env.local   # NEXT_PUBLIC_API_URL=http://localhost:4000
-pnpm install
-pnpm dev                     # http://localhost:3000
 ```
 
-Open <http://localhost:3000> and sign up. Useful URLs while it's running:
-
-| URL                              | What                                          |
-|----------------------------------|-----------------------------------------------|
-| http://localhost:3000            | Next.js app                                   |
-| http://localhost:4000/docs       | Swagger UI (with "Authorize" + Bearer token)  |
-| http://localhost:4000/docs.json  | OpenAPI 3.1 spec (Postman import)             |
-| http://localhost:8025            | Mailpit inbox — reset / invitation emails     |
-| http://localhost:9001            | MinIO console (`minioadmin` / `minioadmin`)   |
-| http://localhost:8081            | mongo-express data browser                    |
-
-## Quick start (production services)
-
-If you'd rather use cloud services (Atlas / Cloudinary / Resend), set the two
-provider switches and fill in their credentials:
+### 3. Configure and start the backend
 
 ```bash
+cd backend
+cp .env.example .env
+pnpm install
+pnpm dev
+```
+
+Backend API:
+
+`http://localhost:4000`
+
+Swagger documentation:
+
+`http://localhost:4000/docs`
+
+### 4. Configure and start the frontend
+
+Open another terminal:
+
+```bash
+cd frontend
+cp .env.example .env.local
+pnpm install
+pnpm dev
+```
+
+Frontend:
+
+`http://localhost:3000`
+
+Open the application in your browser:
+
+`http://localhost:3000`
+
+> Make sure the environment variables are configured correctly before starting the application. Refer to `docs/ENV.md` for the complete configuration guide.
+
+## 🔧 Environment Configuration
+
+Taskora supports local development and production service providers.
+
+| Service | Local Development | Production |
+|---|---|---|
+| Database | MongoDB Docker | MongoDB Atlas |
+| File Storage | MinIO | Cloudinary |
+| Email | Mailpit | Resend |
+
+To use production providers, configure:
+
+```env
 STORAGE_PROVIDER=cloudinary
 EMAIL_PROVIDER=resend
 ```
 
-### Deploying
+Add your actual credentials to your local `.env` files. Never commit real API keys, passwords, or secrets.
 
-Two supported topologies:
+For a complete list of environment variables, see [Environment Configuration](docs/ENV.md).
 
-- **Vercel single-deploy** — frontend + backend on one Vercel app via
-  `experimentalServices` (`vercel.json` ships with the right config). Backend
-  is mounted at `/_/backend`. See [docs/DEPLOY.md §A](docs/DEPLOY.md).
-- **Vercel + Render** — classic split, frontend on Vercel and backend on Render.
-  See [docs/DEPLOY.md §B](docs/DEPLOY.md).
+## 🧪 Testing
 
-📋 **Every env var, with copy-pasteable templates per deployment mode:** see
-[docs/ENV.md](docs/ENV.md).
+The backend uses Jest, Supertest, and mongodb-memory-server for automated testing.
 
-## Generating real JWT secrets
+Run backend tests:
 
 ```bash
-openssl rand -base64 64   # run 4 times for the four secrets
+cd backend
+npm test
 ```
 
-## What's implemented
+Important test coverage includes:
 
-### Core
-- [x] JWT auth with refresh-token rotation, reuse detection, password-reset
-- [x] RBAC (Admin / Member / Viewer) enforced at every project-scoped route
-- [x] Projects: create/update/archive/delete, member management, invitation emails
-- [x] Tasks: full CRUD, filter/sort/search, bulk update + bulk delete, attachments
-- [x] Real-time via Socket.io: project rooms, presence indicators, live updates, notifications
-- [x] File uploads to Cloudinary with progress bar, size/type validation, signed download URLs
-- [x] Activity log per project (server-aggregated, paginated)
-- [x] Optimistic concurrency on task updates (version field + 409 on mismatch)
-- [x] In-memory cache for the two hottest endpoints (project list, task list)
-- [x] Pagination on every list endpoint
-- [x] Rate limiting on auth + global
-- [x] Helmet, strict CORS, input validation with Zod, XSS-safe serialization
+- Authentication and registration
+- Login and refresh-token workflows
+- Task CRUD operations
+- Role-based access control
+- Optimistic concurrency conflicts
+- File upload validation
 
-### Frontend
-- [x] Next.js 14 App Router + Tailwind + Shadcn UI
-- [x] Zustand stores (auth, tasks, notifications)
-- [x] Optimistic updates with rollback on 409
-- [x] Loading skeletons, toast notifications, error states
-- [x] Debounced search, code-split routes (App Router default)
-- [x] React Hook Form + Zod validation
-- [x] Drag-and-drop kanban board
-- [x] Real-time edit-presence indicators
-- [x] Responsive (mobile-friendly grid layouts)
-- [x] Email reset / invitation acceptance flows
+## 🏗️ Architecture & Engineering Highlights
 
-### Tests
-Jest + Supertest + mongodb-memory-server on critical paths:
-- `tests/auth.test.ts` — register / login / refresh / strength / hashing
-- `tests/tasks.test.ts` — CRUD, version conflict (409), filters, RBAC denial, bulk
-- `tests/files.test.ts` — multipart upload (Cloudinary mocked), mime/size validation
+Taskora includes several backend engineering practices:
 
-```bash
-cd backend && npm test
-```
+- JWT-based authentication with refresh-token rotation and reuse detection.
+- Role-based authorization for project-scoped resources.
+- Zod-based request validation.
+- Centralized error handling.
+- Rate limiting and secure HTTP headers.
+- Optimistic concurrency control using document versioning.
+- In-memory caching for frequently accessed endpoints.
+- Pagination across list endpoints.
+- Real-time communication using Socket.io rooms.
+- Strict CORS configuration and secure serialization.
 
-## Deploy
+## 🌐 Deployment
 
-- **Backend** — `render.yaml` provisions an Express web service. Set the env vars in
-  the Render dashboard (or via the blueprint). See [docs/DEPLOY.md](docs/DEPLOY.md).
-- **Frontend** — Connect the repo to Vercel; root = `frontend/`, build = `next build`.
-  Set `NEXT_PUBLIC_API_URL` to your Render URL.
-- **Database** — MongoDB Atlas. Add Render's egress IP (or `0.0.0.0/0` for trial) to
-  the Atlas IP allowlist.
-- **Files** — Cloudinary free tier is sufficient for the assignment.
+Taskora supports two deployment approaches:
 
-<img width="1570" height="895" alt="image" src="https://github.com/user-attachments/assets/bbceed87-72d5-406e-afe6-95d71cd1f20e" />
-<img width="1538" height="768" alt="image" src="https://github.com/user-attachments/assets/fa9cd134-c46a-49a9-820b-8f3ae5e9396b" />
+**Option 1: Vercel + Render**
 
-<img width="1574" height="871" alt="image" src="https://github.com/user-attachments/assets/321db277-9d29-422d-b190-a923a9f6fc4d" />
+- Frontend: Vercel
+- Backend: Render
+- Database: MongoDB Atlas
+- File Storage: Cloudinary
+
+**Option 2: Vercel deployment**
+
+The repository also includes Vercel configuration for a combined frontend and backend deployment.
+
+For deployment instructions, see [Deployment Guide](docs/DEPLOY.md).
+
+## 📚 Documentation
+
+- [Architecture Documentation](docs/ARCHITECTURE.md)
+- [API Documentation](docs/API.md)
+- [Deployment Guide](docs/DEPLOY.md)
+- [Environment Configuration](docs/ENV.md)
+
+The backend also exposes interactive Swagger documentation at `/docs`.
+
+## 📸 Screenshots
+
+Add screenshots of your actual application here:
+
+| Dashboard | Project Workspace |
+|---|---|
+| Add dashboard screenshot | Add workspace screenshot |
+
+| Kanban Board | Task Management |
+|---|---|
+| Add kanban screenshot | Add task screenshot |
+
+## 🗺️ Future Improvements
+
+Potential improvements for future releases:
+
+- Advanced analytics and project reporting.
+- Calendar-based task management.
+- Enhanced notification preferences.
+- More collaborative workspace features.
+- Additional automated integration tests.
 
 
 
-## License
+This project is licensed under the MIT License.
 
-MIT
+---
+
+**Built with TypeScript, Next.js, Express, MongoDB, and Socket.io.**
