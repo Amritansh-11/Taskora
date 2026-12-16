@@ -241,9 +241,6 @@ Potential improvements for future releases:
 - Additional automated integration tests.
 
 
-
-This project is licensed under the MIT License.
-
 ---
 
 **Built with TypeScript, Next.js, Express, MongoDB, and Socket.io.**
