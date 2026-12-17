@@ -50,32 +50,31 @@ export function EditProjectDialog({ open, project, onClose, onUpdated }: Props) 
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="sm:max-w-[420px]">
         <DialogHeader>
-          <DialogTitle className="text-[15px] font-semibold tracking-[-0.02em]">
-            Edit project
-          </DialogTitle>
+          <DialogTitle>Edit project</DialogTitle>
         </DialogHeader>
 
         <div className="space-y-4 py-2">
           <div className="space-y-1.5">
-            <Label className="text-xs font-medium text-[#555]">Project name</Label>
+            <Label htmlFor="edit-project-name">Project name</Label>
             <Input
+              id="edit-project-name"
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="My project"
-              className="text-sm"
             />
           </div>
           <div className="space-y-1.5">
-            <Label className="text-xs font-medium text-[#555]">Description</Label>
+            <Label htmlFor="edit-project-desc">Description</Label>
             <Textarea
+              id="edit-project-desc"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="What's this project about?"
               rows={3}
-              className="resize-none text-sm"
+              className="resize-none"
             />
           </div>
-          {error && <p className="text-xs text-red-500">{error}</p>}
+          {error && <p role="alert" className="text-xs font-semibold text-[#c92a2a] dark:text-[#ff8787]">{error}</p>}
         </div>
 
         <DialogFooter className="gap-2">

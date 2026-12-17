@@ -1,29 +1,43 @@
 'use client';
+
 import { memo, useMemo, useState } from 'react';
-import { Plus } from 'lucide-react';
+import { Calendar, MessageCircle, Paperclip, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
 import { useTasks } from '@/store/tasks';
 import type { ProjectMember, Task, TaskStatus } from '@/lib/types';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { TaskDetailsDialog } from './task-details-dialog';
 import { CreateTaskDialog } from './create-task-dialog';
-import { cn } from '@/lib/utils';
+import { cn, initials } from '@/lib/utils';
 
-
-const COLUMNS: { id: TaskStatus; label: string }[] = [
-  { id: 'todo', label: 'To do' },
-  { id: 'in_progress', label: 'In progress' },
-  { id: 'review', label: 'Review' },
-  { id: 'completed', label: 'Completed' },
+const COLUMNS: { id: TaskStatus; label: string; headerBg: string }[] = [
+  { id: 'todo', label: 'To do', headerBg: 'bg-[#a5d8ff]' },
+  { id: 'in_progress', label: 'In progress', headerBg: 'bg-[#ffec99]' },
+  { id: 'review', label: 'Review', headerBg: 'bg-[#d0bfff]' },
+  { id: 'completed', label: 'Completed', headerBg: 'bg-[#b2f2bb]' },
 ];
 
-const PRIORITY_COLORS: Record<Task['priority'], string> = {
-  low: 'bg-slate-100 text-slate-700',
-  medium: 'bg-blue-100 text-blue-700',
-  high: 'bg-amber-100 text-amber-800',
-  critical: 'bg-red-100 text-red-700',
+const PRIORITY_STRIP: Record<Task['priority'], string> = {
+  low: 'bg-[#a5d8ff]',
+  medium: 'bg-[#ffec99]',
+  high: 'bg-[#ffc9c9]',
+  critical: 'bg-[#d0bfff]',
+};
+
+const PRIORITY_PILL: Record<Task['priority'], string> = {
+  low: 'bg-[#a5d8ff] text-[#1e1e1e]',
+  medium: 'bg-[#ffec99] text-[#1e1e1e]',
+  high: 'bg-[#ffc9c9] text-[#1e1e1e]',
+  critical: 'bg-[#d0bfff] text-[#1e1e1e]',
+};
+
+const STATUS_LABEL: Record<TaskStatus, string> = {
+  todo: 'To do',
+  in_progress: 'In progress',
+  review: 'Review',
+  completed: 'Completed',
 };
 
 export function KanbanBoard({
@@ -98,7 +112,7 @@ export function KanbanBoard({
 }
 
 interface ColumnProps {
-  column: { id: TaskStatus; label: string };
+  column: { id: TaskStatus; label: string; headerBg: string };
   tasks: Task[];
   canEdit: boolean;
   onCardClick: (taskId: string) => void;
@@ -107,16 +121,30 @@ interface ColumnProps {
   members: ProjectMember[];
 }
 
-function KanbanColumn({ column, tasks, canEdit, onCardClick, onDropStatus, projectId, members }: ColumnProps) {
+function KanbanColumn({
+  column,
+  tasks,
+  canEdit,
+  onCardClick,
+  onDropStatus,
+  projectId,
+  members,
+}: ColumnProps) {
   const [isOver, setIsOver] = useState(false);
 
   return (
-    <div
+    <section
+      aria-label={`${column.label} column`}
       className={cn(
-        'rounded-lg border bg-card p-3 transition-colors',
-        isOver && 'border-foreground/40 bg-accent',
+        'sketch-dashed flex min-h-[280px] flex-col bg-card/55 p-3 transition-colors',
+        isOver && 'border-[#6965db] bg-[#d0bfff]/30 ring-2 ring-[#6965db]',
       )}
-      onDragOver={(e) => { if (canEdit) { e.preventDefault(); setIsOver(true); } }}
+      onDragOver={(e) => {
+        if (canEdit) {
+          e.preventDefault();
+          setIsOver(true);
+        }
+      }}
       onDragLeave={() => setIsOver(false)}
       onDrop={(e) => {
         setIsOver(false);
@@ -124,55 +152,207 @@ function KanbanColumn({ column, tasks, canEdit, onCardClick, onDropStatus, proje
         if (taskId) onDropStatus(taskId);
       }}
     >
-      <div className="mb-3 flex items-center justify-between">
+      <div className="mb-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <h3 className="text-sm font-medium">{column.label}</h3>
-          <span className="text-xs text-muted-foreground">{tasks.length}</span>
+          <h3
+            className={cn(
+              'sketch-pill px-3 py-0.5 font-hand text-xl font-bold text-[#1e1e1e]',
+              column.headerBg,
+            )}
+          >
+            {column.label}
+          </h3>
+          <span className="sketch-pill bg-card px-2 py-0.5 text-xs font-bold text-foreground">
+            {tasks.length}
+          </span>
         </div>
         {canEdit && (
           <CreateTaskDialog projectId={projectId} members={members} defaultStatus={column.id}>
-            <Button size="icon" variant="ghost" className="h-7 w-7"><Plus className="h-4 w-4" /></Button>
+            <Button
+              size="icon"
+              variant="outline"
+              className="h-7 w-7 bg-card text-foreground"
+              aria-label={`Add task to ${column.label}`}
+            >
+              <Plus className="h-4 w-4" />
+            </Button>
           </CreateTaskDialog>
         )}
       </div>
-      <div className="flex flex-col gap-2">
+
+      {isOver && (
+        <div className="mb-2.5 rounded-lg border-2 border-dashed border-[#6965db] bg-[#6965db]/10 py-2 text-center text-xs font-bold text-[#6965db]">
+          Drop note here
+        </div>
+      )}
+
+      <div className="flex flex-1 flex-col gap-3">
         {tasks.length === 0 ? (
-          <p className="px-1 py-4 text-center text-xs text-muted-foreground">No tasks</p>
+          <div className="flex flex-1 flex-col items-center justify-center rounded-xl border-2 border-dashed border-[var(--sketch-stroke)]/25 px-3 py-8 text-center">
+            <svg
+              width="36"
+              height="36"
+              viewBox="0 0 36 36"
+              fill="none"
+              className="mb-2 text-muted-foreground"
+              aria-hidden="true"
+            >
+              <rect
+                x="6"
+                y="6"
+                width="24"
+                height="24"
+                rx="4"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeDasharray="3 3"
+              />
+              <path
+                d="M12 18H24M18 12V24"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+              />
+            </svg>
+            <p className="font-hand text-lg font-bold text-muted-foreground">No notes yet</p>
+            {canEdit && (
+              <p className="text-[11px] font-medium text-muted-foreground">
+                Drag a card or tap +
+              </p>
+            )}
+          </div>
         ) : (
-          tasks.map((t) => <TaskCard key={t._id} task={t} onClick={() => onCardClick(t._id)} draggable={canEdit} />)
+          tasks.map((t, index) => (
+            <TaskCard
+              key={t._id}
+              task={t}
+              index={index}
+              onClick={() => onCardClick(t._id)}
+              draggable={canEdit}
+            />
+          ))
         )}
       </div>
-    </div>
+    </section>
   );
 }
 
 const TaskCard = memo(function TaskCard({
-  task, onClick, draggable,
-}: { task: Task; onClick: () => void; draggable: boolean }) {
+  task,
+  index,
+  onClick,
+  draggable,
+}: {
+  task: Task;
+  index: number;
+  onClick: () => void;
+  draggable: boolean;
+}) {
   const presence = useTasks((s) => s.presence[task.project]?.[task._id]);
+  const dueLabel = task.dueDate
+    ? new Date(task.dueDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+    : null;
+
   return (
     <button
+      type="button"
       onClick={onClick}
       draggable={draggable}
       onDragStart={(e) => e.dataTransfer.setData('text/task-id', task._id)}
-      className="group flex flex-col gap-2 rounded-md border bg-background p-3 text-left transition hover:border-foreground/30"
+      className={cn(
+        'sketch-card group flex w-full flex-col gap-2.5 bg-card p-3.5 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6965db]',
+        index % 2 === 0 ? 'sticky-hover' : 'sticky-hover-alt',
+        draggable && 'cursor-grab active:cursor-grabbing',
+      )}
     >
-      <div className="flex items-start justify-between gap-2">
-        <p className="text-sm font-medium line-clamp-2">{task.title}</p>
-        <span className={cn('rounded px-1.5 py-0.5 text-[10px] font-medium', PRIORITY_COLORS[task.priority])}>
-          {task.priority}
+      {/* Priority color strip */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span
+            aria-hidden="true"
+            className={cn(
+              'h-2.5 w-10 rounded-full border border-[#1e1e1e]',
+              PRIORITY_STRIP[task.priority],
+            )}
+          />
+          <span
+            className={cn(
+              'rounded-full border border-[#1e1e1e] px-2 py-0.5 text-[10px] font-bold capitalize leading-none',
+              PRIORITY_PILL[task.priority],
+            )}
+          >
+            {task.priority}
+          </span>
+        </div>
+
+        <span className="text-[10px] font-bold text-muted-foreground">
+          {STATUS_LABEL[task.status]}
         </span>
       </div>
+
+      <p className="line-clamp-2 text-sm font-bold leading-snug text-foreground">
+        {task.title}
+      </p>
+
       {task.description && (
-        <p className="text-xs text-muted-foreground line-clamp-2">{task.description}</p>
+        <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+          {task.description}
+        </p>
       )}
-      <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-        <span>{task.assignees.length} assignee{task.assignees.length === 1 ? '' : 's'}</span>
-        {presence && presence.size > 0 && (
-          <Badge variant="outline" className="border-green-500/50 text-green-700">
-            {presence.size} editing
-          </Badge>
-        )}
+
+      {presence && presence.size > 0 && (
+        <div className="sketch-pill inline-flex w-fit items-center gap-1.5 bg-[#b2f2bb] px-2 py-0.5 text-[10px] font-bold text-[#1e1e1e]">
+          <span className="h-1.5 w-1.5 rounded-full bg-[#1e1e1e] animate-pulse" />
+          {presence.size} editing live
+        </div>
+      )}
+
+      <div className="flex items-center justify-between gap-2 border-t border-dashed border-[var(--sketch-stroke)]/25 pt-2 text-[11px] font-semibold text-muted-foreground">
+        <div className="flex items-center">
+          {task.assignees.length === 0 ? (
+            <span className="text-[11px]">Unassigned</span>
+          ) : (
+            <div className="flex items-center -space-x-1.5">
+              {task.assignees.slice(0, 3).map((a, idx) => {
+                const id = typeof a === 'string' ? `${a}-${idx}` : a._id;
+                const name = typeof a === 'string' ? a : a.name;
+                return (
+                  <Avatar key={id} className="h-6 w-6 border-[1.5px] border-[var(--sketch-stroke)]">
+                    <AvatarFallback className="bg-[#ffec99] text-[9px] font-bold text-[#1e1e1e]">
+                      {initials(name)}
+                    </AvatarFallback>
+                  </Avatar>
+                );
+              })}
+              {task.assignees.length > 3 && (
+                <span className="flex h-6 w-6 items-center justify-center rounded-full border-[1.5px] border-[var(--sketch-stroke)] bg-[#a5d8ff] text-[9px] font-bold text-[#1e1e1e]">
+                  +{task.assignees.length - 3}
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2">
+          {dueLabel && (
+            <span className="inline-flex items-center gap-1">
+              <Calendar className="h-3 w-3" aria-hidden="true" />
+              {dueLabel}
+            </span>
+          )}
+          {task.attachments.length > 0 && (
+            <span className="inline-flex items-center gap-1" title="Attachments">
+              <Paperclip className="h-3 w-3" aria-hidden="true" />
+              {task.attachments.length}
+            </span>
+          )}
+          {(task.comments?.length ?? 0) > 0 && (
+            <span className="inline-flex items-center gap-1" title="Comments">
+              <MessageCircle className="h-3 w-3" aria-hidden="true" />
+              {task.comments.length}
+            </span>
+          )}
+        </div>
       </div>
     </button>
   );

@@ -48,30 +48,30 @@ export function TransferOwnershipDialog({ open, project, onClose, onTransferred 
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="sm:max-w-[420px]">
         <DialogHeader>
-          <DialogTitle className="text-[15px] font-semibold tracking-[-0.02em]">
-            Transfer ownership
-          </DialogTitle>
+          <DialogTitle>Transfer ownership</DialogTitle>
         </DialogHeader>
 
-        <div className="py-2 space-y-4">
-          <p className="text-sm text-[#888] leading-relaxed">
+        <div className="space-y-4 py-2">
+          <p className="text-sm leading-relaxed text-muted-foreground">
             You will lose admin access after transferring. This cannot be undone.
           </p>
 
           <div className="space-y-1.5">
-            <Label className="text-xs font-medium text-[#555]">Transfer to</Label>
+            <Label>Transfer to</Label>
             {members.length === 0 ? (
-              <p className="text-xs text-[#aaa]">No other members to transfer to.</p>
+              <p className="text-xs text-muted-foreground">No other members to transfer to.</p>
             ) : (
-              <div className="divide-y divide-[#f0f0f0] rounded-[8px] border border-[#e8e8e8] overflow-hidden">
+              <div className="sketch-card divide-y divide-[var(--sketch-stroke)]/15 overflow-hidden">
                 {members.map((m) => {
                   const user = m.user;
                   const initials = user.name?.slice(0, 2).toUpperCase() ?? '??';
                   return (
                     <label
                       key={user._id}
-                      className={`flex items-center gap-3 px-3 py-2.5 cursor-pointer transition-colors ${
-                        selectedUserId === user._id ? 'bg-[#f5f5f5]' : 'hover:bg-[#fafafa]'
+                      className={`flex cursor-pointer items-center gap-3 px-3 py-2.5 transition-colors ${
+                        selectedUserId === user._id
+                          ? 'bg-[#ffec99] text-[#1e1e1e]'
+                          : 'hover:bg-muted/60'
                       }`}
                     >
                       <input
@@ -80,14 +80,14 @@ export function TransferOwnershipDialog({ open, project, onClose, onTransferred 
                         value={user._id}
                         checked={selectedUserId === user._id}
                         onChange={() => setSelectedUserId(user._id)}
-                        className="accent-black"
+                        className="accent-[#6965db]"
                       />
-                      <div className="flex h-7 w-7 items-center justify-center rounded-full bg-[#e8e8e8] text-[10px] font-medium text-[#555]">
+                      <div className="flex h-7 w-7 items-center justify-center rounded-full border border-[#1e1e1e] bg-[#a5d8ff] text-[10px] font-bold text-[#1e1e1e]">
                         {initials}
                       </div>
-                      <div>
-                        <p className="text-[13px] font-medium text-[#0a0a0a]">{user.name}</p>
-                        <p className="text-[11px] text-[#aaa]">{user.email}</p>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-bold">{user.name}</p>
+                        <p className="truncate text-xs opacity-75">{user.email}</p>
                       </div>
                     </label>
                   );
@@ -96,7 +96,7 @@ export function TransferOwnershipDialog({ open, project, onClose, onTransferred 
             )}
           </div>
 
-          {error && <p className="text-xs text-red-500">{error}</p>}
+          {error && <p role="alert" className="text-xs font-semibold text-[#c92a2a] dark:text-[#ff8787]">{error}</p>}
         </div>
 
         <DialogFooter className="gap-2">
@@ -104,10 +104,10 @@ export function TransferOwnershipDialog({ open, project, onClose, onTransferred 
             Cancel
           </Button>
           <Button
+            variant="destructive"
             size="sm"
             onClick={handleTransfer}
             disabled={loading || !selectedUserId || members.length === 0}
-            className="bg-[#c0392b] hover:bg-[#a93226] text-white"
           >
             {loading ? 'Transferring…' : 'Transfer ownership'}
           </Button>

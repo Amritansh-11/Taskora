@@ -2,14 +2,27 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import { Archive, FolderKanban, Plus, Sparkles, Users } from 'lucide-react';
+import { ArrowUpRight, Plus } from 'lucide-react';
+import { formatDistanceToNow } from 'date-fns';
 import { apiRaw } from '@/lib/api';
 import { CreateProjectDialog } from '@/components/create-project-dialog';
-import { formatDistanceToNow } from 'date-fns';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import type { Project } from '@/lib/types';
+import { cn, initials } from '@/lib/utils';
 
 type Tab = 'active' | 'archived';
-type Member = string | { user?: { name?: string; email?: string; _id?: string }; name?: string; email?: string; _id?: string };
+type Member =
+  | string
+  | { user?: { name?: string; email?: string; _id?: string }; name?: string; email?: string; _id?: string };
+
+const STICKY_COLORS = [
+  'bg-[#ffec99]',
+  'bg-[#b2f2bb]',
+  'bg-[#a5d8ff]',
+  'bg-[#ffc9c9]',
+  'bg-[#d0bfff]',
+];
 
 function getMemberLabel(member: Member) {
   if (typeof member === 'string') return member;
@@ -59,115 +72,149 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-8">
-      <section className="rounded-3xl border bg-gradient-to-br from-background via-background to-muted/40 p-6 shadow-sm">
-        <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <div className="mb-3 inline-flex items-center gap-2 rounded-full border bg-background px-3 py-1 text-xs text-muted-foreground">
-              <Sparkles className="h-3.5 w-3.5" />
-              Project workspace
-            </div>
-
-            <h1 className="text-3xl font-semibold tracking-tight">
-              Manage your team’s work in one place
-            </h1>
-
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-              Track active projects, review team progress, and jump back into the work that needs your attention.
-            </p>
-          </div>
-
-          {tab === 'active' && (
-            <CreateProjectDialog onCreated={() => setRefreshKey((k) => k + 1)}>
-              <button className="inline-flex items-center justify-center gap-2 rounded-xl bg-foreground px-4 py-2.5 text-sm font-medium text-background shadow-sm transition hover:opacity-90">
-                <Plus className="h-4 w-4" />
-                Create project
-              </button>
-            </CreateProjectDialog>
-          )}
-        </div>
-
-        <div className="mt-6 grid gap-3 sm:grid-cols-3">
-          <StatCard icon={FolderKanban} label="Projects" value={stats.projects} />
-          <StatCard icon={Users} label="Collaborators" value={stats.members} />
-          <StatCard icon={Archive} label="Last updated" value={stats.updated} />
-        </div>
-      </section>
-
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      {/* Header */}
+      <section className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h2 className="text-lg font-semibold">
-            {tab === 'active' ? 'Active projects' : 'Archived projects'}
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            {tab === 'active'
-              ? 'Projects your team is currently working on.'
-              : 'Projects moved out of your active workspace.'}
+          <h1 className="text-4xl font-bold text-foreground sm:text-5xl">
+            Your workspace board
+          </h1>
+          <p className="mt-1.5 text-sm font-medium text-muted-foreground">
+            Pick up a sticky note to jump into tasks, teammates, and live updates.
           </p>
+
+          <div className="mt-4 flex flex-wrap items-center gap-2.5">
+            <span className="sketch-pill bg-card px-3 py-1 text-xs font-bold text-foreground">
+              {items === null ? '—' : stats.projects} {tab} projects
+            </span>
+            <span className="sketch-pill bg-[#a5d8ff] px-3 py-1 text-xs font-bold text-[#1e1e1e]">
+              {items === null ? '—' : stats.members} collaborators
+            </span>
+            <span className="sketch-pill bg-[#b2f2bb] px-3 py-1 text-xs font-bold text-[#1e1e1e]">
+              Updated: {items === null ? '—' : stats.updated}
+            </span>
+          </div>
         </div>
 
-        <div className="flex w-fit rounded-xl border bg-muted/40 p-1">
+        <div
+          role="tablist"
+          aria-label="Project status filter"
+          className="sketch-pill inline-flex w-fit bg-card p-1 shadow-[2px_2px_0_var(--sketch-shadow)]"
+        >
           {(['active', 'archived'] as Tab[]).map((t) => (
             <button
               key={t}
+              role="tab"
+              aria-selected={tab === t}
               onClick={() => setTab(t)}
-              className={`rounded-lg px-4 py-2 text-sm font-medium capitalize transition ${
+              className={cn(
+                'rounded-full px-4 py-1.5 text-xs font-bold capitalize transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6965db]',
                 tab === t
-                  ? 'bg-background text-foreground shadow-sm'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
+                  ? 'bg-[#6965db] text-white'
+                  : 'text-muted-foreground hover:text-foreground',
+              )}
             >
               {t}
             </button>
           ))}
         </div>
-      </div>
+      </section>
 
+      {/* Grid */}
       {items === null ? (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
           {Array.from({ length: 6 }).map((_, i) => (
-            <div key={i} className="h-44 animate-pulse rounded-2xl border bg-muted/50" />
+            <Skeleton key={i} className="sketch-card h-48" />
           ))}
         </div>
       ) : items.length === 0 ? (
-        <div className="rounded-3xl border border-dashed bg-muted/20 px-8 py-14 text-center">
-          <h3 className="text-base font-semibold">
-            {tab === 'active' ? 'No active projects yet' : 'No archived projects yet'}
-          </h3>
-          <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted-foreground">
+        <div className="sketch-dashed flex flex-col items-center bg-card/75 px-8 py-14 text-center">
+          {/* Hand-drawn doodle empty state */}
+          <svg
+            width="92"
+            height="76"
+            viewBox="0 0 92 76"
+            fill="none"
+            className="mb-4 text-foreground"
+            aria-hidden="true"
+          >
+            <rect
+              x="14"
+              y="12"
+              width="58"
+              height="52"
+              rx="6"
+              fill="#ffec99"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              transform="rotate(-3 14 12)"
+            />
+            <path
+              d="M25 28H56M25 38H50M25 48H42"
+              stroke="#1e1e1e"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+            />
+            <path
+              d="M65 44L78 24L83 28L70 48L63 50L65 44Z"
+              fill="#a5d8ff"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinejoin="round"
+            />
+          </svg>
+
+          <h2 className="text-3xl font-bold text-foreground">
+            {tab === 'active' ? 'Your board is blank!' : 'No archived notes yet'}
+          </h2>
+          <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
             {tab === 'active'
-              ? 'Create your first project and start organizing tasks, members, files, and discussions.'
-              : 'When you archive a project, it will appear here for future reference.'}
+              ? 'Pin your first project sticky note to organize tasks, invite teammates, and track progress in real time.'
+              : 'Archived projects will appear here whenever you clear them off your active board.'}
           </p>
+          {tab === 'active' && (
+            <CreateProjectDialog onCreated={() => setRefreshKey((k) => k + 1)}>
+              <Button className="mt-6">
+                <Plus className="h-4 w-4" />
+                Create your first project
+              </Button>
+            </CreateProjectDialog>
+          )}
         </div>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {items.map((p) => {
+        <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+          {items.map((p, index) => {
             const members = p.members as unknown as Member[];
             const visible = members.slice(0, 4);
             const overflow = members.length - 4;
+            const stickyBg = STICKY_COLORS[index % STICKY_COLORS.length];
+            const hoverTilt = index % 2 === 0 ? 'sticky-hover' : 'sticky-hover-alt';
 
             return (
               <Link
                 key={p._id}
                 href={`/projects/${p._id}`}
-                className="group flex min-h-44 flex-col rounded-2xl border bg-background p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-foreground/20 hover:shadow-md"
+                className={cn(
+                  'sketch-card group flex min-h-48 flex-col p-5 text-[#1e1e1e] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6965db]',
+                  stickyBg,
+                  hoverTilt,
+                )}
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <h3 className="truncate text-base font-semibold tracking-tight">
+                    <h2 className="truncate text-2xl font-bold leading-tight text-[#1e1e1e]">
                       {p.name}
-                    </h3>
-                    <p className="mt-1 text-xs text-muted-foreground">
+                    </h2>
+                    <p className="mt-0.5 text-xs font-semibold text-[#1e1e1e]/70">
                       Updated {formatDistanceToNow(new Date(p.updatedAt), { addSuffix: true })}
                     </p>
                   </div>
 
-                  <span className="rounded-full border bg-muted/40 px-2.5 py-1 text-xs capitalize text-muted-foreground">
+                  <span className="rounded-full border-[1.5px] border-[#1e1e1e] bg-white/80 px-2.5 py-0.5 text-[11px] font-bold capitalize text-[#1e1e1e]">
                     {p.status}
                   </span>
                 </div>
 
-                <p className="mt-4 line-clamp-3 text-sm leading-6 text-muted-foreground">
+                <p className="mt-3 line-clamp-3 text-sm leading-relaxed text-[#1e1e1e]/85">
                   {p.description || 'No project description added yet.'}
                 </p>
 
@@ -175,27 +222,28 @@ export default function DashboardPage() {
                   <div className="flex items-center">
                     {visible.map((m, i) => {
                       const label = getMemberLabel(m);
-
                       return (
                         <div
                           key={`${label}-${i}`}
+                          title={label}
                           style={{ marginLeft: i === 0 ? 0 : -8 }}
-                          className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-background bg-muted text-xs font-medium text-foreground"
+                          className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-[#1e1e1e] bg-white text-xs font-bold text-[#1e1e1e]"
                         >
-                          {label.slice(0, 2).toUpperCase()}
+                          {initials(label)}
                         </div>
                       );
                     })}
 
                     {overflow > 0 && (
-                      <div className="-ml-2 flex h-8 w-8 items-center justify-center rounded-full border-2 border-background bg-foreground text-xs font-medium text-background">
+                      <div className="-ml-2 flex h-8 w-8 items-center justify-center rounded-full border-2 border-[#1e1e1e] bg-[#1e1e1e] text-xs font-bold text-white">
                         +{overflow}
                       </div>
                     )}
                   </div>
 
-                  <span className="text-xs font-medium text-muted-foreground transition group-hover:text-foreground">
+                  <span className="inline-flex items-center gap-1 rounded-full border-[1.5px] border-[#1e1e1e] bg-white/80 px-2.5 py-1 text-xs font-bold text-[#1e1e1e] transition-transform group-hover:translate-x-0.5">
                     Open
+                    <ArrowUpRight className="h-3.5 w-3.5" />
                   </span>
                 </div>
               </Link>
@@ -203,26 +251,18 @@ export default function DashboardPage() {
           })}
         </div>
       )}
-    </div>
-  );
-}
 
-function StatCard({
-  icon: Icon,
-  label,
-  value,
-}: {
-  icon: typeof FolderKanban;
-  label: string;
-  value: string | number;
-}) {
-  return (
-    <div className="rounded-2xl border bg-background p-4">
-      <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-xl bg-muted">
-        <Icon className="h-4 w-4" />
-      </div>
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="mt-1 text-xl font-semibold">{value}</p>
+      {/* Floating Action Button */}
+      {tab === 'active' && (
+        <div className="fixed bottom-6 right-6 z-30">
+          <CreateProjectDialog onCreated={() => setRefreshKey((k) => k + 1)}>
+            <Button size="lg" className="gap-2 px-5 shadow-[3px_3px_0_var(--sketch-shadow)]">
+              <Plus className="h-5 w-5" />
+              New project
+            </Button>
+          </CreateProjectDialog>
+        </div>
+      )}
     </div>
   );
 }

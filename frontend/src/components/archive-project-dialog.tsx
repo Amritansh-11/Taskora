@@ -44,17 +44,15 @@ export function ArchiveProjectDialog({ open, projectId, projectName, onClose, on
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="sm:max-w-[400px]">
         <DialogHeader>
-          <DialogTitle className="text-[15px] font-semibold tracking-[-0.02em]">
-            Archive project
-          </DialogTitle>
+          <DialogTitle>Archive project</DialogTitle>
         </DialogHeader>
 
-        <div className="py-2 space-y-2">
-          <p className="text-sm text-[#555] leading-relaxed">
-            <span className="font-medium text-[#0a0a0a]">{projectName}</span> will be hidden
+        <div className="space-y-2 py-2">
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            <span className="font-bold text-foreground">{projectName}</span> will be hidden
             from active views. You can restore it later from settings.
           </p>
-          {error && <p className="text-xs text-red-500">{error}</p>}
+          {error && <p role="alert" className="text-xs font-semibold text-[#c92a2a] dark:text-[#ff8787]">{error}</p>}
         </div>
 
         <DialogFooter className="gap-2">

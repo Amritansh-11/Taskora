@@ -4,6 +4,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { toast } from 'sonner';
+import { Loader2 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useTasks } from '@/store/tasks';
 import type { ProjectMember, Task, TaskStatus } from '@/lib/types';
@@ -111,6 +112,7 @@ export function CreateTaskDialog({
           </div>
           <DialogFooter>
             <Button type="submit" disabled={isSubmitting}>
+              {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
               {isSubmitting ? 'Creating…' : 'Create task'}
             </Button>
           </DialogFooter>

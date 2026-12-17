@@ -123,9 +123,9 @@ export function TaskDialog({
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Task</DialogTitle>
+          <DialogTitle>Edit task</DialogTitle>
           {presenceCount > 0 && (
-            <DialogDescription className="text-green-700">
+            <DialogDescription className="font-semibold text-[#2b8a3e] dark:text-[#b2f2bb]">
               {presenceCount} other {presenceCount === 1 ? 'person is' : 'people are'} viewing this task
             </DialogDescription>
           )}
@@ -229,7 +229,13 @@ export function TaskDialog({
                     <span className="text-xs text-muted-foreground">{(a.size / 1024).toFixed(1)} KB</span>
                   </a>
                   {canEdit && (
-                    <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => removeAttachment(a.fileId)}>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7 hover:bg-[#ffc9c9] hover:text-[#1e1e1e]"
+                      aria-label={`Remove ${a.filename}`}
+                      onClick={() => removeAttachment(a.fileId)}
+                    >
                       <Trash2 className="h-4 w-4" />
                     </Button>
                   )}

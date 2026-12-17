@@ -35,10 +35,10 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 const PRIORITY_COLORS: Record<string, string> = {
-  low: 'bg-slate-100 text-slate-700',
-  medium: 'bg-blue-100 text-blue-700',
-  high: 'bg-amber-100 text-amber-800',
-  critical: 'bg-red-100 text-red-700',
+  low: 'bg-[#a5d8ff] text-[#1e1e1e]',
+  medium: 'bg-[#ffec99] text-[#1e1e1e]',
+  high: 'bg-[#ffc9c9] text-[#1e1e1e]',
+  critical: 'bg-[#d0bfff] text-[#1e1e1e]',
 };
 
 function isUserRef(value: UserRef | string): value is UserRef {
@@ -133,10 +133,10 @@ export function TaskDetailsDialog({
     <>
       <Dialog open onOpenChange={(open) => !open && onClose()}>
         <DialogContent className="flex max-h-[90vh] max-w-3xl flex-col overflow-hidden p-0">
-          <DialogHeader className="border-b px-6 py-5">
-            <div className="flex items-start justify-between gap-4">
+          <DialogHeader className="border-b-2 border-[var(--sketch-stroke)]/20 px-6 py-5">
+            <div className="flex items-start justify-between gap-4 pr-8">
               <div className="min-w-0 flex-1">
-                <DialogTitle className="break-words text-2xl leading-tight">
+                <DialogTitle className="break-words text-3xl leading-tight">
                   {task.title}
                 </DialogTitle>
                 <DialogDescription className="mt-1">
@@ -144,19 +144,24 @@ export function TaskDetailsDialog({
                 </DialogDescription>
               </div>
 
-              <div className="flex shrink-0 items-center gap-1">
+              <div className="flex shrink-0 items-center gap-1.5">
                 {canEdit && (
-                  <Button variant="ghost" size="icon" onClick={() => setEditOpen(true)}>
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    onClick={() => setEditOpen(true)}
+                    aria-label="Edit task"
+                  >
                     <Edit3 className="h-4 w-4" />
                   </Button>
                 )}
 
                 {canDelete && (
                   <Button
-                    variant="ghost"
+                    variant="destructive"
                     size="icon"
-                    className="text-red-600 hover:text-red-700"
                     onClick={del}
+                    aria-label="Delete task"
                   >
                     <Trash2 className="h-4 w-4" />
                   </Button>
@@ -181,7 +186,7 @@ export function TaskDetailsDialog({
               <InfoCard label="Priority">
                 <span
                   className={cn(
-                    'rounded px-2 py-1 text-xs font-medium capitalize',
+                    'sketch-pill inline-flex px-2.5 py-0.5 text-xs font-bold capitalize',
                     PRIORITY_COLORS[task.priority],
                   )}
                 >
@@ -388,8 +393,8 @@ function InfoCard({
   children: React.ReactNode;
 }) {
   return (
-    <div className="rounded-xl border bg-background p-3">
-      <p className="mb-2 text-xs text-muted-foreground">{label}</p>
+    <div className="sketch-card bg-background p-3">
+      <p className="mb-2 text-xs font-semibold text-muted-foreground">{label}</p>
       {children}
     </div>
   );

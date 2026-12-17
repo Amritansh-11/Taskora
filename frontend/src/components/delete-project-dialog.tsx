@@ -45,31 +45,31 @@ export function DeleteProjectDialog({ open, projectId, projectName, onClose, onD
     <Dialog open={open} onOpenChange={(v) => { if (!v) { onClose(); setConfirm(''); } }}>
       <DialogContent className="sm:max-w-[420px]">
         <DialogHeader>
-          <DialogTitle className="text-[15px] font-semibold tracking-[-0.02em] text-[#c0392b]">
+          <DialogTitle className="text-[#c92a2a] dark:text-[#ff8787]">
             Delete project
           </DialogTitle>
         </DialogHeader>
 
-        <div className="py-2 space-y-4">
-          <p className="text-sm text-[#555] leading-relaxed">
+        <div className="space-y-4 py-2">
+          <p className="text-sm leading-relaxed text-muted-foreground">
             This will permanently delete{' '}
-            <span className="font-semibold text-[#0a0a0a]">{projectName}</span> and all its
-            tasks. This action <span className="font-semibold">cannot be undone</span>.
+            <span className="font-bold text-foreground">{projectName}</span> and all its
+            tasks. This action <span className="font-bold text-foreground">cannot be undone</span>.
           </p>
 
           <div className="space-y-1.5">
-            <Label className="text-xs font-medium text-[#555]">
-              Type <span className="font-semibold text-[#0a0a0a]">{projectName}</span> to confirm
+            <Label htmlFor="delete-project-confirm">
+              Type <span className="font-bold text-foreground">{projectName}</span> to confirm
             </Label>
             <Input
+              id="delete-project-confirm"
               value={confirm}
               onChange={(e) => setConfirm(e.target.value)}
               placeholder={projectName}
-              className="text-sm"
             />
           </div>
 
-          {error && <p className="text-xs text-red-500">{error}</p>}
+          {error && <p role="alert" className="text-xs font-semibold text-[#c92a2a] dark:text-[#ff8787]">{error}</p>}
         </div>
 
         <DialogFooter className="gap-2">
@@ -77,10 +77,10 @@ export function DeleteProjectDialog({ open, projectId, projectName, onClose, onD
             Cancel
           </Button>
           <Button
+            variant="destructive"
             size="sm"
             onClick={handleDelete}
             disabled={!isMatch || loading}
-            className="bg-[#c0392b] hover:bg-[#a93226] text-white disabled:opacity-40"
           >
             {loading ? 'Deleting…' : 'Delete project'}
           </Button>
