@@ -3,15 +3,14 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/lib/utils';
 
 const badgeVariants = cva(
-  'sketch-pill inline-flex items-center px-2.5 py-0.5 text-xs font-semibold transition-colors',
+  'inline-flex items-center rounded border px-2 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2',
   {
     variants: {
       variant: {
-        default: 'bg-[#d0bfff] text-[#1e1e1e]',
-        secondary: 'bg-[#ffec99] text-[#1e1e1e]',
-        success: 'bg-[#b2f2bb] text-[#1e1e1e]',
-        destructive: 'bg-[#ffc9c9] text-[#1e1e1e]',
-        outline: 'bg-card text-foreground',
+        default: 'border-transparent bg-primary text-primary-foreground',
+        secondary: 'border-transparent bg-secondary text-secondary-foreground',
+        destructive: 'border-transparent bg-destructive text-destructive-foreground',
+        outline: 'border-border bg-background text-foreground',
       },
     },
     defaultVariants: { variant: 'default' },

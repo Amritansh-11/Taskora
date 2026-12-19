@@ -19,10 +19,10 @@ export function ThemeToggle({ className }: { className?: string }) {
   return (
     <Button
       type="button"
-      variant="outline"
+      variant="ghost"
       size="icon"
       onClick={toggleTheme}
-      className={cn('h-9 w-9 bg-card text-foreground', className)}
+      className={cn('h-8 w-8 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground', className)}
       aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
       title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
     >

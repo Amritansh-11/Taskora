@@ -93,27 +93,27 @@ export function NotificationsBell() {
     <DropdownMenu onOpenChange={handleOpenChange}>
       <DropdownMenuTrigger asChild>
         <Button
-          variant="outline"
+          variant="ghost"
           size="icon"
           aria-label={totalUnread > 0 ? `Notifications (${totalUnread} unread)` : 'Notifications'}
-          className="relative h-8 w-8 bg-card text-foreground"
+          className="relative h-8 w-8 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
         >
           <Bell className="h-4 w-4" />
           {totalUnread > 0 && (
-            <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full border border-[#1e1e1e] bg-[#ffc9c9] px-1 text-[10px] font-bold leading-none text-[#1e1e1e]">
+            <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 font-mono text-[9px] font-semibold leading-none text-destructive-foreground">
               {totalUnread > 99 ? '99+' : totalUnread}
             </span>
           )}
         </Button>
       </DropdownMenuTrigger>
 
-      <DropdownMenuContent align="end" className="w-80 p-0">
-        <div className="flex items-center justify-between border-b-2 border-[var(--sketch-stroke)]/20 px-4 py-3">
-          <p className="font-hand text-xl font-bold text-foreground">
+      <DropdownMenuContent align="end" className="w-80 overflow-hidden rounded-lg border bg-popover p-0 shadow-md">
+        <div className="flex items-center justify-between border-b px-4 py-3">
+          <p className="text-xs font-semibold tracking-tight text-foreground">
             {projectId ? 'Activity' : 'Notifications'}
           </p>
           {totalUnread > 0 && (
-            <span className="sketch-pill bg-[#ffc9c9] px-2 py-0.5 text-[10px] font-bold text-[#1e1e1e]">
+            <span className="rounded border border-destructive/30 bg-destructive/10 px-1.5 py-0.5 font-mono text-[10px] font-medium text-destructive">
               {totalUnread} new
             </span>
           )}
@@ -123,8 +123,8 @@ export function NotificationsBell() {
           <div className="max-h-[340px] overflow-y-auto">
             {activity.length === 0 ? (
               <div className="px-4 py-8 text-center">
-                <p className="text-sm font-semibold text-muted-foreground">No activity yet</p>
-                <p className="mt-1 text-xs text-muted-foreground">Actions will appear here.</p>
+                <p className="text-xs font-medium text-muted-foreground">No activity yet</p>
+                <p className="mt-1 text-[11px] text-muted-foreground/75">Actions will appear here.</p>
               </div>
             ) : (
               activity.map((a, i) => {
@@ -132,15 +132,15 @@ export function NotificationsBell() {
                 return (
                   <DropdownMenuItem
                     key={a._id}
-                    className={`flex cursor-default flex-col items-start gap-0.5 rounded-none px-4 py-3 ${
-                      i !== 0 ? 'border-t border-[var(--sketch-stroke)]/15' : ''
+                    className={`flex cursor-default flex-col items-start gap-0.5 rounded-none px-4 py-3 focus:bg-muted/60 ${
+                      i !== 0 ? 'border-t border-border/60' : ''
                     }`}
                   >
                     <span className="text-xs leading-snug text-foreground">
-                      <span className="font-bold">{actorName}</span>{' '}
+                      <span className="font-medium">{actorName}</span>{' '}
                       <span className="text-muted-foreground">{ACTION_LABEL[a.action] ?? a.action}</span>
                     </span>
-                    <span className="text-[11px] text-muted-foreground">
+                    <span className="font-mono text-[10px] text-muted-foreground/80">
                       {formatDistanceToNow(new Date(a.createdAt), { addSuffix: true })}
                     </span>
                   </DropdownMenuItem>
@@ -152,19 +152,19 @@ export function NotificationsBell() {
           <div className="max-h-[340px] overflow-y-auto">
             {items.length === 0 ? (
               <div className="px-4 py-8 text-center">
-                <p className="text-sm font-semibold text-muted-foreground">All caught up!</p>
-                <p className="mt-1 text-xs text-muted-foreground">No notifications yet.</p>
+                <p className="text-xs font-medium text-muted-foreground">All caught up</p>
+                <p className="mt-1 text-[11px] text-muted-foreground/75">No notifications yet.</p>
               </div>
             ) : (
               items.slice(0, 15).map((n, i) => (
                 <DropdownMenuItem
                   key={n._id}
-                  className={`flex cursor-default flex-col items-start gap-0.5 rounded-none px-4 py-3 ${
-                    i !== 0 ? 'border-t border-[var(--sketch-stroke)]/15' : ''
+                  className={`flex cursor-default flex-col items-start gap-0.5 rounded-none px-4 py-3 focus:bg-muted/60 ${
+                    i !== 0 ? 'border-t border-border/60' : ''
                   }`}
                 >
                   <span className="text-xs leading-snug text-foreground">{n.message}</span>
-                  <span className="text-[11px] text-muted-foreground">
+                  <span className="font-mono text-[10px] text-muted-foreground/80">
                     {formatDistanceToNow(new Date(n.createdAt), { addSuffix: true })}
                   </span>
                 </DropdownMenuItem>
@@ -174,8 +174,8 @@ export function NotificationsBell() {
         )}
 
         <DropdownMenuSeparator className="m-0" />
-        <div className="flex items-center gap-2 bg-[#b2f2bb]/50 px-4 py-2 text-[11px] font-semibold text-foreground">
-          <span className="h-2 w-2 rounded-full bg-[#2b8a3e]" />
+        <div className="flex items-center gap-2 bg-muted/30 px-4 py-2 font-mono text-[10px] text-muted-foreground">
+          <span className="h-1.5 w-1.5 rounded-full bg-emerald-600 dark:bg-emerald-400" />
           <span>Live — updates appear instantly</span>
         </div>
       </DropdownMenuContent>
