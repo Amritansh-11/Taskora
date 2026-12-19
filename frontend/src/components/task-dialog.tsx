@@ -1,13 +1,18 @@
 'use client';
+
 import { useEffect, useState } from 'react';
-import { Paperclip, Trash2, Loader2 } from 'lucide-react';
+import { Loader2, Paperclip, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, uploadWithProgress } from '@/lib/api';
 import { useTasks } from '@/store/tasks';
 import { emitEditing, emitStopEditing } from '@/lib/socket';
 import type { ProjectMember, Task, TaskPriority, TaskStatus } from '@/lib/types';
 import {
-  Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -18,7 +23,12 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { initials } from '@/lib/utils';
 
 export function TaskDialog({
-  projectId, taskId, members, canEdit, canDelete, onClose,
+  projectId,
+  taskId,
+  members,
+  canEdit,
+  canDelete,
+  onClose,
 }: {
   projectId: string;
   taskId: string;
@@ -66,7 +76,8 @@ export function TaskDialog({
         return;
       }
       const updated = await api<Task>(`/api/projects/${projectId}/tasks/${task._id}`, {
-        method: 'PATCH', body: patch,
+        method: 'PATCH',
+        body: patch,
       });
       upsert(projectId, updated);
       toast.success('Saved');
@@ -95,7 +106,11 @@ export function TaskDialog({
     form.append('taskId', task._id);
     setUploadPct(0);
     try {
-      const result = await uploadWithProgress(`/api/projects/${projectId}/files`, form, (pct) => setUploadPct(pct));
+      const result = await uploadWithProgress(
+        `/api/projects/${projectId}/files`,
+        form,
+        (pct) => setUploadPct(pct),
+      );
       // Refresh task to pull in new attachment array.
       const refreshed = await api<Task>(`/api/projects/${projectId}/tasks/${task._id}`);
       upsert(projectId, refreshed);
@@ -121,42 +136,53 @@ export function TaskDialog({
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Edit task</DialogTitle>
+          <DialogTitle className="font-serif text-2xl font-normal tracking-tight">
+            Edit task
+          </DialogTitle>
           {presenceCount > 0 && (
-            <DialogDescription className="font-semibold text-[#2b8a3e] dark:text-[#b2f2bb]">
+            <DialogDescription className="font-mono text-xs text-emerald-700 dark:text-emerald-400">
               {presenceCount} other {presenceCount === 1 ? 'person is' : 'people are'} viewing this task
             </DialogDescription>
           )}
         </DialogHeader>
+
         <div className="space-y-4">
-          <div className="space-y-2">
-            <Label>Title</Label>
+          <div className="space-y-1.5">
+            <Label htmlFor="edit-task-title">Title</Label>
             <Input
+              id="edit-task-title"
               value={current.title ?? ''}
               onChange={(e) => setDraft({ ...current, title: e.target.value })}
               disabled={!canEdit}
+              className="rounded-md border border-input bg-background"
             />
           </div>
-          <div className="space-y-2">
-            <Label>Description</Label>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="edit-task-description">Description</Label>
             <Textarea
+              id="edit-task-description"
               rows={5}
               value={current.description ?? ''}
               onChange={(e) => setDraft({ ...current, description: e.target.value })}
               disabled={!canEdit}
+              className="rounded-md border border-input bg-background"
             />
           </div>
+
           <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-2">
-              <Label>Status</Label>
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-task-status">Status</Label>
               <Select
                 value={current.status}
                 onValueChange={(v) => setDraft({ ...current, status: v as TaskStatus })}
                 disabled={!canEdit}
               >
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger id="edit-task-status" className="rounded-md border border-input bg-background">
+                  <SelectValue />
+                </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="todo">To do</SelectItem>
                   <SelectItem value="in_progress">In progress</SelectItem>
@@ -165,14 +191,16 @@ export function TaskDialog({
                 </SelectContent>
               </Select>
             </div>
-            <div className="space-y-2">
-              <Label>Priority</Label>
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-task-priority">Priority</Label>
               <Select
                 value={current.priority}
                 onValueChange={(v) => setDraft({ ...current, priority: v as TaskPriority })}
                 disabled={!canEdit}
               >
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger id="edit-task-priority" className="rounded-md border border-input bg-background">
+                  <SelectValue />
+                </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="low">Low</SelectItem>
                   <SelectItem value="medium">Medium</SelectItem>
@@ -182,27 +210,39 @@ export function TaskDialog({
               </Select>
             </div>
           </div>
-          <div className="space-y-2">
-            <Label>Due date</Label>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="edit-task-due-date">Due date</Label>
             <Input
+              id="edit-task-due-date"
               type="date"
               value={current.dueDate ? new Date(current.dueDate).toISOString().slice(0, 10) : ''}
-              onChange={(e) => setDraft({ ...current, dueDate: e.target.value ? new Date(e.target.value).toISOString() : null })}
+              onChange={(e) =>
+                setDraft({
+                  ...current,
+                  dueDate: e.target.value ? new Date(e.target.value).toISOString() : null,
+                })
+              }
               disabled={!canEdit}
+              className="rounded-md border border-input bg-background"
             />
           </div>
 
-       
           {task.assignees.length > 0 && (
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               <Label>Assignees</Label>
               <div className="flex flex-wrap gap-2">
                 {task.assignees.map((a) => {
                   const name = typeof a === 'string' ? a : a.name;
                   return (
-                    <span key={typeof a === 'string' ? a : a._id} className="inline-flex items-center gap-2 rounded-full border px-2 py-0.5 text-xs">
-                      <Avatar className="h-5 w-5">
-                        <AvatarFallback>{initials(name)}</AvatarFallback>
+                    <span
+                      key={typeof a === 'string' ? a : a._id}
+                      className="inline-flex items-center gap-2 rounded-full border bg-background px-2.5 py-0.5 text-xs"
+                    >
+                      <Avatar className="h-5 w-5 border">
+                        <AvatarFallback className="bg-muted font-mono text-[9px] text-foreground">
+                          {initials(name)}
+                        </AvatarFallback>
                       </Avatar>
                       {name}
                     </span>
@@ -212,27 +252,31 @@ export function TaskDialog({
             </div>
           )}
 
-         
-          <div className="space-y-2">
+          <div className="space-y-1.5">
             <Label>Attachments ({task.attachments.length})</Label>
             <div className="space-y-1.5">
               {task.attachments.map((a) => (
-                <div key={a.fileId} className="flex items-center justify-between rounded-md border p-2 text-sm">
+                <div
+                  key={a.fileId}
+                  className="flex items-center justify-between rounded-md border p-2 text-sm"
+                >
                   <a
                     href={`${process.env.NEXT_PUBLIC_API_URL}/api/projects/${projectId}/files/${a.fileId}/download`}
                     target="_blank"
                     rel="noreferrer"
-                    className="flex items-center gap-2 truncate underline-offset-2 hover:underline"
+                    className="flex min-w-0 items-center gap-2 truncate underline-offset-2 hover:underline"
                   >
-                    <Paperclip className="h-4 w-4" />
+                    <Paperclip className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                     <span className="truncate">{a.filename}</span>
-                    <span className="text-xs text-muted-foreground">{(a.size / 1024).toFixed(1)} KB</span>
+                    <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
+                      {(a.size / 1024).toFixed(1)} KB
+                    </span>
                   </a>
                   {canEdit && (
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="h-7 w-7 hover:bg-[#ffc9c9] hover:text-[#1e1e1e]"
+                      className="h-7 w-7 rounded-md text-muted-foreground hover:bg-muted hover:text-destructive"
                       aria-label={`Remove ${a.filename}`}
                       onClick={() => removeAttachment(a.fileId)}
                     >
@@ -242,10 +286,10 @@ export function TaskDialog({
                 </div>
               ))}
               {canEdit && (
-                <label className="flex cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed p-3 text-sm text-muted-foreground hover:bg-accent">
+                <label className="flex cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed p-3 text-sm text-muted-foreground transition-colors hover:bg-muted/50">
                   {uploadPct === null ? (
                     <>
-                      <Paperclip className="h-4 w-4" /> Attach file (≤5MB)
+                      <Paperclip className="h-4 w-4" aria-hidden="true" /> Attach file (≤5MB)
                     </>
                   ) : (
                     <>
@@ -266,13 +310,29 @@ export function TaskDialog({
             </div>
           </div>
         </div>
-        <div className="flex justify-between">
+
+        <div className="flex justify-between pt-2">
           {canDelete ? (
-            <Button variant="destructive" onClick={del}>Delete</Button>
-          ) : <span />}
+            <Button
+              variant="destructive"
+              onClick={del}
+              className="rounded-md bg-destructive font-mono text-xs text-destructive-foreground hover:bg-destructive/90"
+            >
+              Delete
+            </Button>
+          ) : (
+            <span />
+          )}
           <div className="flex gap-2">
-            <Button variant="outline" onClick={onClose}>Cancel</Button>
-            <Button onClick={save} disabled={!canEdit || saving}>
+            <Button variant="outline" onClick={onClose} className="rounded-md font-mono text-xs">
+              Cancel
+            </Button>
+            <Button
+              onClick={save}
+              disabled={!canEdit || saving}
+              className="rounded-md font-mono text-xs"
+            >
+              {saving && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
               {saving ? 'Saving…' : 'Save changes'}
             </Button>
           </div>

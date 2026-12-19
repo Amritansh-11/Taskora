@@ -1,4 +1,5 @@
 'use client';
+
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -9,7 +10,12 @@ import { api } from '@/lib/api';
 import { useTasks } from '@/store/tasks';
 import type { ProjectMember, Task, TaskStatus } from '@/lib/types';
 import {
-  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -18,7 +24,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 const schema = z.object({
-  title: z.string().min(1).max(200),
+  title: z.string().min(1, 'Title is required').max(200),
   description: z.string().max(10_000).optional(),
   priority: z.enum(['low', 'medium', 'high', 'critical']),
   status: z.enum(['todo', 'in_progress', 'review', 'completed']),
@@ -39,10 +45,11 @@ export function CreateTaskDialog({
 }) {
   const [open, setOpen] = useState(false);
   const upsert = useTasks((s) => s.upsert);
-  const { register, handleSubmit, setValue, watch, formState: { errors, isSubmitting }, reset } = useForm<Values>({
-    resolver: zodResolver(schema),
-    defaultValues: { priority: 'medium', status: defaultStatus, title: '' },
-  });
+  const { register, handleSubmit, setValue, watch, formState: { errors, isSubmitting }, reset } =
+    useForm<Values>({
+      resolver: zodResolver(schema),
+      defaultValues: { priority: 'medium', status: defaultStatus, title: '' },
+    });
 
   const onSubmit = async (data: Values) => {
     try {
@@ -53,7 +60,10 @@ export function CreateTaskDialog({
         status: data.status,
       };
       if (data.dueDate) payload.dueDate = new Date(data.dueDate).toISOString();
-      const task = await api<Task>(`/api/projects/${projectId}/tasks`, { method: 'POST', body: payload });
+      const task = await api<Task>(`/api/projects/${projectId}/tasks`, {
+        method: 'POST',
+        body: payload,
+      });
       upsert(projectId, task);
       reset({ priority: 'medium', status: defaultStatus, title: '' });
       setOpen(false);
@@ -66,25 +76,49 @@ export function CreateTaskDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>{children}</DialogTrigger>
-      <DialogContent>
+      <DialogContent className="sm:max-w-[460px]">
         <DialogHeader>
-          <DialogTitle>New task</DialogTitle>
+          <DialogTitle className="font-serif text-2xl font-normal tracking-tight">
+            New task
+          </DialogTitle>
         </DialogHeader>
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-          <div className="space-y-2">
+        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+          <div className="space-y-1.5">
             <Label htmlFor="title">Title</Label>
-            <Input id="title" autoFocus {...register('title')} />
-            {errors.title && <p className="text-sm text-destructive">{errors.title.message}</p>}
+            <Input
+              id="title"
+              autoFocus
+              placeholder="Ship board presence indicator"
+              aria-invalid={Boolean(errors.title)}
+              className="rounded-md border border-input bg-background"
+              {...register('title')}
+            />
+            {errors.title && (
+              <p role="alert" className="text-xs font-medium text-destructive">
+                {errors.title.message}
+              </p>
+            )}
           </div>
-          <div className="space-y-2">
+          <div className="space-y-1.5">
             <Label htmlFor="description">Description</Label>
-            <Textarea id="description" rows={3} {...register('description')} />
+            <Textarea
+              id="description"
+              rows={3}
+              placeholder="Optional details or acceptance criteria"
+              className="rounded-md border border-input bg-background"
+              {...register('description')}
+            />
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-2">
-              <Label>Status</Label>
-              <Select value={watch('status')} onValueChange={(v) => setValue('status', v as TaskStatus)}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+            <div className="space-y-1.5">
+              <Label htmlFor="create-task-status">Status</Label>
+              <Select
+                value={watch('status')}
+                onValueChange={(v) => setValue('status', v as TaskStatus)}
+              >
+                <SelectTrigger id="create-task-status" className="rounded-md border border-input bg-background">
+                  <SelectValue />
+                </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="todo">To do</SelectItem>
                   <SelectItem value="in_progress">In progress</SelectItem>
@@ -93,10 +127,15 @@ export function CreateTaskDialog({
                 </SelectContent>
               </Select>
             </div>
-            <div className="space-y-2">
-              <Label>Priority</Label>
-              <Select value={watch('priority')} onValueChange={(v) => setValue('priority', v as Values['priority'])}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+            <div className="space-y-1.5">
+              <Label htmlFor="create-task-priority">Priority</Label>
+              <Select
+                value={watch('priority')}
+                onValueChange={(v) => setValue('priority', v as Values['priority'])}
+              >
+                <SelectTrigger id="create-task-priority" className="rounded-md border border-input bg-background">
+                  <SelectValue />
+                </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="low">Low</SelectItem>
                   <SelectItem value="medium">Medium</SelectItem>
@@ -106,13 +145,18 @@ export function CreateTaskDialog({
               </Select>
             </div>
           </div>
-          <div className="space-y-2">
+          <div className="space-y-1.5">
             <Label htmlFor="dueDate">Due date</Label>
-            <Input id="dueDate" type="date" {...register('dueDate')} />
+            <Input
+              id="dueDate"
+              type="date"
+              className="rounded-md border border-input bg-background"
+              {...register('dueDate')}
+            />
           </div>
           <DialogFooter>
-            <Button type="submit" disabled={isSubmitting}>
-              {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
+            <Button type="submit" disabled={isSubmitting} className="rounded-md font-mono text-xs">
+              {isSubmitting && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
               {isSubmitting ? 'Creating…' : 'Create task'}
             </Button>
           </DialogFooter>

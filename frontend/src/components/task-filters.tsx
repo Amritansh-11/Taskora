@@ -28,25 +28,25 @@ export function TaskFilters({
   }, [search]);
 
   return (
-    <div className="sketch-card flex flex-col gap-3 bg-card p-3 sm:flex-row sm:flex-wrap sm:items-center">
+    <div className="flex flex-col gap-2.5 rounded-lg border bg-card p-3 shadow-sm sm:flex-row sm:flex-wrap sm:items-center">
       <div className="relative min-w-[200px] flex-1">
         <Search
           className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
           aria-hidden="true"
         />
         <Input
-          placeholder="Search sticky notes…"
+          placeholder="Search tasks…"
           aria-label="Search tasks"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="pl-9 pr-8"
+          className="rounded-md border border-input bg-background pl-9 pr-8"
         />
         {search && (
           <button
             type="button"
             onClick={() => setSearch('')}
             aria-label="Clear search"
-            className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-[#6965db]"
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -58,7 +58,10 @@ export function TaskFilters({
           value={value.status}
           onValueChange={(v) => onChange({ ...value, status: v as TaskFilterState['status'] })}
         >
-          <SelectTrigger className="w-full sm:w-[140px]" aria-label="Filter by status">
+          <SelectTrigger
+            className="w-full rounded-md border border-input bg-background sm:w-[140px]"
+            aria-label="Filter by status"
+          >
             <SelectValue placeholder="Status" />
           </SelectTrigger>
           <SelectContent>
@@ -74,7 +77,10 @@ export function TaskFilters({
           value={value.priority}
           onValueChange={(v) => onChange({ ...value, priority: v as TaskFilterState['priority'] })}
         >
-          <SelectTrigger className="w-full sm:w-[140px]" aria-label="Filter by priority">
+          <SelectTrigger
+            className="w-full rounded-md border border-input bg-background sm:w-[140px]"
+            aria-label="Filter by priority"
+          >
             <SelectValue placeholder="Priority" />
           </SelectTrigger>
           <SelectContent>
@@ -90,7 +96,10 @@ export function TaskFilters({
           value={value.sort}
           onValueChange={(v) => onChange({ ...value, sort: v as TaskFilterState['sort'] })}
         >
-          <SelectTrigger className="col-span-2 w-full sm:w-[175px]" aria-label="Sort tasks">
+          <SelectTrigger
+            className="col-span-2 w-full rounded-md border border-input bg-background sm:w-[175px]"
+            aria-label="Sort tasks"
+          >
             <SelectValue placeholder="Sort" />
           </SelectTrigger>
           <SelectContent>
