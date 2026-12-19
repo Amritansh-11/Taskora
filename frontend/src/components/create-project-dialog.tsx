@@ -1,4 +1,5 @@
 'use client';
+
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
@@ -8,7 +9,13 @@ import { toast } from 'sonner';
 import { Loader2 } from 'lucide-react';
 import { api } from '@/lib/api';
 import {
-  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -17,7 +24,7 @@ import { Textarea } from '@/components/ui/textarea';
 import type { Project } from '@/lib/types';
 
 const schema = z.object({
-  name: z.string().min(1).max(120),
+  name: z.string().min(1, 'Name is required').max(120),
   description: z.string().max(2000).optional(),
 });
 type Values = z.infer<typeof schema>;
@@ -51,24 +58,43 @@ export function CreateProjectDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>{children}</DialogTrigger>
-      <DialogContent>
+      <DialogContent className="sm:max-w-[440px]">
         <DialogHeader>
-          <DialogTitle>New project</DialogTitle>
+          <DialogTitle className="font-serif text-2xl font-normal tracking-tight">
+            New project
+          </DialogTitle>
           <DialogDescription>Projects organize tasks, members, and files.</DialogDescription>
         </DialogHeader>
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-          <div className="space-y-2">
+        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+          <div className="space-y-1.5">
             <Label htmlFor="name">Name</Label>
-            <Input id="name" autoFocus {...register('name')} />
-            {errors.name && <p className="text-sm text-destructive">{errors.name.message}</p>}
+            <Input
+              id="name"
+              autoFocus
+              placeholder="Core platform"
+              aria-invalid={Boolean(errors.name)}
+              className="rounded-md border border-input bg-background"
+              {...register('name')}
+            />
+            {errors.name && (
+              <p role="alert" className="text-xs font-medium text-destructive">
+                {errors.name.message}
+              </p>
+            )}
           </div>
-          <div className="space-y-2">
+          <div className="space-y-1.5">
             <Label htmlFor="description">Description</Label>
-            <Textarea id="description" rows={3} {...register('description')} />
+            <Textarea
+              id="description"
+              rows={3}
+              placeholder="Optional project context"
+              className="rounded-md border border-input bg-background"
+              {...register('description')}
+            />
           </div>
           <DialogFooter>
-            <Button type="submit" disabled={isSubmitting}>
-              {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
+            <Button type="submit" disabled={isSubmitting} className="rounded-md font-mono text-xs">
+              {isSubmitting && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
               {isSubmitting ? 'Creating…' : 'Create project'}
             </Button>
           </DialogFooter>

@@ -1,5 +1,7 @@
 'use client';
+
 import { useState } from 'react';
+import { Loader2 } from 'lucide-react';
 import { apiRaw } from '@/lib/api';
 import type { Project } from '@/lib/types';
 import {
@@ -28,7 +30,10 @@ export function EditProjectDialog({ open, project, onClose, onUpdated }: Props) 
   const [error, setError] = useState('');
 
   const handleSubmit = async () => {
-    if (!name.trim()) { setError('Name is required.'); return; }
+    if (!name.trim()) {
+      setError('Name is required.');
+      return;
+    }
     setLoading(true);
     setError('');
     try {
@@ -50,7 +55,9 @@ export function EditProjectDialog({ open, project, onClose, onUpdated }: Props) 
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="sm:max-w-[420px]">
         <DialogHeader>
-          <DialogTitle>Edit project</DialogTitle>
+          <DialogTitle className="font-serif text-2xl font-normal tracking-tight">
+            Edit project
+          </DialogTitle>
         </DialogHeader>
 
         <div className="space-y-4 py-2">
@@ -61,6 +68,7 @@ export function EditProjectDialog({ open, project, onClose, onUpdated }: Props) 
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="My project"
+              className="rounded-md border border-input bg-background"
             />
           </div>
           <div className="space-y-1.5">
@@ -71,17 +79,33 @@ export function EditProjectDialog({ open, project, onClose, onUpdated }: Props) 
               onChange={(e) => setDescription(e.target.value)}
               placeholder="What's this project about?"
               rows={3}
-              className="resize-none"
+              className="resize-none rounded-md border border-input bg-background"
             />
           </div>
-          {error && <p role="alert" className="text-xs font-semibold text-[#c92a2a] dark:text-[#ff8787]">{error}</p>}
+          {error && (
+            <p role="alert" className="text-xs font-medium text-destructive">
+              {error}
+            </p>
+          )}
         </div>
 
         <DialogFooter className="gap-2">
-          <Button variant="outline" size="sm" onClick={onClose} disabled={loading}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onClose}
+            disabled={loading}
+            className="rounded-md font-mono text-xs"
+          >
             Cancel
           </Button>
-          <Button size="sm" onClick={handleSubmit} disabled={loading}>
+          <Button
+            size="sm"
+            onClick={handleSubmit}
+            disabled={loading}
+            className="rounded-md font-mono text-xs"
+          >
+            {loading && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
             {loading ? 'Saving…' : 'Save changes'}
           </Button>
         </DialogFooter>

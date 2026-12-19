@@ -11,7 +11,6 @@ import { useAuth } from '@/store/auth';
 import type { Project, Task, Role } from '@/lib/types';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { KanbanBoard } from '@/components/kanban-board';
 import { TaskFilters, type TaskFilterState } from '@/components/task-filters';
 import { ProjectMembersPanel } from '@/components/project-members-panel';
@@ -113,17 +112,17 @@ export default function ProjectPage({ params }: { params: Promise<{ projectId: s
   if (!project) {
     return (
       <div className="space-y-6">
-        <Skeleton className="sketch-card h-32 w-full" />
+        <Skeleton className="h-32 w-full rounded-lg" />
         <div className="grid gap-6 xl:grid-cols-[1fr_320px]">
           <div className="space-y-4">
-            <Skeleton className="sketch-card h-14 w-full" />
+            <Skeleton className="h-12 w-full rounded-lg" />
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
               {Array.from({ length: 4 }).map((_, i) => (
-                <Skeleton key={i} className="sketch-dashed h-72" />
+                <Skeleton key={i} className="h-72 rounded-lg" />
               ))}
             </div>
           </div>
-          <Skeleton className="sketch-card h-64" />
+          <Skeleton className="h-64 rounded-lg" />
         </div>
       </div>
     );
@@ -182,72 +181,85 @@ export default function ProjectPage({ params }: { params: Promise<{ projectId: s
         onDeleted={() => router.push('/dashboard')}
       />
 
-      <div className="space-y-6">
+      <div className="animate-enter space-y-6">
         {/* Project header */}
-        <section className="sketch-card flex flex-col gap-4 bg-card p-5 sm:flex-row sm:items-start sm:justify-between sm:p-6">
-          <div className="min-w-0">
-            <Button variant="outline" size="sm" asChild className="mb-3">
-              <Link href="/dashboard">
-                <ArrowLeft className="h-3.5 w-3.5" />
-                Back to projects
-              </Link>
-            </Button>
-
-            <div className="flex flex-wrap items-center gap-3">
-              <h1 className="text-4xl font-bold leading-none text-foreground sm:text-5xl">
-                {project.name}
-              </h1>
-              <Badge
-                variant={project.status === 'active' ? 'success' : 'secondary'}
-                className="capitalize"
+        <section className="rounded-lg border bg-card p-5 shadow-sm sm:p-6">
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
+            <div className="min-w-0">
+              <Button
+                variant="ghost"
+                size="sm"
+                asChild
+                className="-ml-2.5 mb-2 h-8 rounded-md px-2.5 font-mono text-xs text-muted-foreground hover:text-foreground"
               >
-                {project.status}
-              </Badge>
-            </div>
+                <Link href="/dashboard">
+                  <ArrowLeft className="mr-1.5 h-3.5 w-3.5" />
+                  Dashboard
+                </Link>
+              </Button>
 
-            {project.description && (
-              <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
-                {project.description}
-              </p>
-            )}
-          </div>
-
-          {/* Live online presence indicator */}
-          <div className="flex shrink-0 flex-col items-start gap-2.5 sm:items-end">
-            <div
-              className="sketch-pill inline-flex flex-wrap items-center gap-2 bg-[#b2f2bb] px-3 py-1.5 text-xs font-bold text-[#1e1e1e]"
-              aria-label="Live online collaborators"
-            >
-              <span className="h-2.5 w-2.5 rounded-full border border-[#1e1e1e] bg-[#40c057] animate-pulse" />
-              <span>Live</span>
-              <span className="text-[#1e1e1e]/50">•</span>
-              <div className="flex items-center -space-x-1.5">
-                {onlineUsers.slice(0, 4).map((u) => (
-                  <span
-                    key={u.id}
-                    title={u.isEditing ? `${u.name} — editing` : `${u.name} — online`}
-                    className={cn(
-                      'flex h-6 w-6 items-center justify-center rounded-full border-[1.5px] border-[#1e1e1e] text-[9px] font-bold text-[#1e1e1e]',
-                      u.isEditing ? 'bg-[#ffec99]' : 'bg-white',
-                    )}
-                  >
-                    {initials(u.name)}
-                  </span>
-                ))}
+              <div className="flex flex-wrap items-center gap-3">
+                <h1 className="font-serif text-3xl font-normal tracking-tight text-foreground sm:text-4xl">
+                  {project.name}
+                </h1>
+                <span
+                  className={cn(
+                    'rounded border px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider',
+                    project.status === 'active'
+                      ? 'border-foreground/20 bg-muted/60 text-foreground'
+                      : 'border-border bg-background text-muted-foreground',
+                  )}
+                >
+                  {project.status}
+                </span>
               </div>
-              <span className="max-w-[180px] truncate">
-                {onlineUsers.map((u) => u.name).join(', ') || 'Online'}
-              </span>
+
+              {project.description && (
+                <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
+                  {project.description}
+                </p>
+              )}
             </div>
 
-            {canEdit && (
-              <CreateTaskDialog projectId={projectId} members={project.members} defaultStatus="todo">
-                <Button size="sm">
-                  <Plus className="h-4 w-4" />
-                  New task
-                </Button>
-              </CreateTaskDialog>
-            )}
+            <div className="flex shrink-0 flex-col items-start gap-2.5 sm:items-end">
+              <div
+                className="inline-flex flex-wrap items-center gap-2 rounded-md border bg-background px-2.5 py-1.5 font-mono text-[11px] text-muted-foreground"
+                aria-label="Live online collaborators"
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-600 dark:bg-emerald-400" />
+                <span className="font-medium text-foreground">LIVE</span>
+                <span className="text-border">|</span>
+                <div className="flex items-center -space-x-1.5">
+                  {onlineUsers.slice(0, 4).map((u) => (
+                    <span
+                      key={u.id}
+                      title={u.isEditing ? `${u.name} — editing` : `${u.name} — online`}
+                      className={cn(
+                        'flex h-5 w-5 items-center justify-center rounded-full border border-background bg-muted text-[9px] font-medium text-foreground',
+                        u.isEditing && 'ring-1 ring-emerald-600 dark:ring-emerald-400',
+                      )}
+                    >
+                      {initials(u.name)}
+                    </span>
+                  ))}
+                </div>
+                <span className="max-w-[190px] truncate">
+                  {onlineUsers.map((u) => u.name).join(', ') || 'Online'}
+                </span>
+              </div>
+
+              {canEdit && (
+                <CreateTaskDialog projectId={projectId} members={project.members} defaultStatus="todo">
+                  <Button
+                    size="sm"
+                    className="rounded-md font-mono text-xs tracking-wide transition-transform active:scale-[0.98]"
+                  >
+                    <Plus className="mr-1.5 h-3.5 w-3.5" />
+                    New task
+                  </Button>
+                </CreateTaskDialog>
+              )}
+            </div>
           </div>
         </section>
 
@@ -257,7 +269,7 @@ export default function ProjectPage({ params }: { params: Promise<{ projectId: s
             {!tasksLoaded ? (
               <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
                 {Array.from({ length: 4 }).map((_, i) => (
-                  <Skeleton key={i} className="sketch-dashed h-72" />
+                  <Skeleton key={i} className="h-72 rounded-lg" />
                 ))}
               </div>
             ) : (
@@ -271,18 +283,20 @@ export default function ProjectPage({ params }: { params: Promise<{ projectId: s
             )}
           </div>
 
-          <aside className="space-y-6">
+          <aside className="space-y-5">
             <ProjectMembersPanel project={project} canManage={canManage} onUpdated={setProject} />
 
             {canManage && (
               <div className="space-y-4">
-                <div className="sketch-card overflow-hidden bg-card">
-                  <div className="flex items-center gap-2 border-b-2 border-[var(--sketch-stroke)]/20 px-4 py-3">
-                    <Settings2 className="h-4 w-4 text-foreground" aria-hidden="true" />
+                <div className="overflow-hidden rounded-lg border bg-card">
+                  <div className="flex items-center gap-2 border-b px-4 py-3">
+                    <Settings2 className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
                     <div>
-                      <p className="font-hand text-xl font-bold text-foreground">Project settings</p>
+                      <p className="text-sm font-semibold tracking-tight text-foreground">
+                        Project settings
+                      </p>
                       <p className="text-xs text-muted-foreground">
-                        Manage name, description, and status
+                        Manage name, description and status
                       </p>
                     </div>
                   </div>
@@ -290,7 +304,12 @@ export default function ProjectPage({ params }: { params: Promise<{ projectId: s
                     label="Edit project"
                     desc="Update the project name or description."
                   >
-                    <Button variant="outline" size="sm" onClick={() => setActiveDialog('edit')}>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="rounded-md font-mono text-xs"
+                      onClick={() => setActiveDialog('edit')}
+                    >
                       Edit
                     </Button>
                   </SettingsRow>
@@ -299,7 +318,12 @@ export default function ProjectPage({ params }: { params: Promise<{ projectId: s
                       label="Unarchive project"
                       desc="Restore this project back to active."
                     >
-                      <Button variant="outline" size="sm" onClick={handleUnarchive}>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="rounded-md font-mono text-xs"
+                        onClick={handleUnarchive}
+                      >
                         Unarchive
                       </Button>
                     </SettingsRow>
@@ -308,43 +332,52 @@ export default function ProjectPage({ params }: { params: Promise<{ projectId: s
                       label="Archive project"
                       desc="Hide from active views."
                     >
-                      <Button variant="outline" size="sm" onClick={() => setActiveDialog('archive')}>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="rounded-md font-mono text-xs"
+                        onClick={() => setActiveDialog('archive')}
+                      >
                         Archive
                       </Button>
                     </SettingsRow>
                   )}
                 </div>
 
-                <div className="sketch-card overflow-hidden bg-card">
-                  <div className="flex items-center gap-2 border-b-2 border-[var(--sketch-stroke)]/20 bg-[#ffc9c9] px-4 py-3 text-[#1e1e1e]">
-                    <ShieldAlert className="h-4 w-4" aria-hidden="true" />
+                <div className="overflow-hidden rounded-lg border border-destructive/30 bg-card">
+                  <div className="flex items-center gap-2 border-b border-destructive/20 bg-destructive/5 px-4 py-3">
+                    <ShieldAlert className="h-4 w-4 text-destructive" aria-hidden="true" />
                     <div>
-                      <p className="font-hand text-xl font-bold leading-none">Danger zone</p>
-                      <p className="mt-0.5 text-xs font-medium text-[#1e1e1e]/80">
-                        Irreversible actions. Proceed carefully.
+                      <p className="text-sm font-semibold tracking-tight text-destructive">
+                        Danger zone
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        Irreversible actions. Please be certain.
                       </p>
                     </div>
                   </div>
                   <SettingsRow
                     label="Transfer ownership"
-                    desc="Assign a new owner."
+                    desc="Assign a new owner. You will lose admin access."
                   >
                     <Button
-                      variant="destructive"
+                      variant="outline"
                       size="sm"
                       onClick={() => setActiveDialog('transfer')}
+                      className="rounded-md border-destructive/30 font-mono text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
                     >
                       Transfer
                     </Button>
                   </SettingsRow>
                   <SettingsRow
                     label="Delete project"
-                    desc="Permanently delete project and tasks."
+                    desc="Permanently delete this project and all tasks."
                   >
                     <Button
-                      variant="destructive"
+                      variant="outline"
                       size="sm"
                       onClick={() => setActiveDialog('delete')}
+                      className="rounded-md border-destructive/30 font-mono text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
                     >
                       Delete
                     </Button>
@@ -355,18 +388,6 @@ export default function ProjectPage({ params }: { params: Promise<{ projectId: s
           </aside>
         </div>
       </div>
-
-      {/* Floating Action Button for quick task creation */}
-      {canEdit && (
-        <div className="fixed bottom-6 right-6 z-30">
-          <CreateTaskDialog projectId={projectId} members={project.members} defaultStatus="todo">
-            <Button size="lg" className="gap-2 px-5 shadow-[3px_3px_0_var(--sketch-shadow)]">
-              <Plus className="h-5 w-5" />
-              New task
-            </Button>
-          </CreateTaskDialog>
-        </div>
-      )}
     </>
   );
 }
@@ -381,9 +402,9 @@ function SettingsRow({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex items-center justify-between gap-4 border-b border-[var(--sketch-stroke)]/15 px-4 py-3 last:border-b-0">
+    <div className="flex items-center justify-between gap-4 border-b border-border/60 px-4 py-3 last:border-b-0">
       <div className="min-w-0">
-        <p className="text-sm font-bold text-foreground">{label}</p>
+        <p className="text-sm font-medium text-foreground">{label}</p>
         <p className="mt-0.5 text-xs text-muted-foreground">{desc}</p>
       </div>
       <div className="shrink-0">{children}</div>

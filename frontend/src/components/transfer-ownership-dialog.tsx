@@ -1,6 +1,8 @@
 'use client';
+
 import { useState } from 'react';
-import { api, apiRaw } from '@/lib/api';
+import { Loader2 } from 'lucide-react';
+import { apiRaw } from '@/lib/api';
 import type { Project } from '@/lib/types';
 import {
   Dialog,
@@ -11,6 +13,7 @@ import {
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
+import { cn, initials } from '@/lib/utils';
 
 interface Props {
   open: boolean;
@@ -24,18 +27,20 @@ export function TransferOwnershipDialog({ open, project, onClose, onTransferred 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  
   const members = project.members.filter((m) => m.role !== 'admin');
 
   const handleTransfer = async () => {
-    if (!selectedUserId) { setError('Select a member to transfer to.'); return; }
+    if (!selectedUserId) {
+      setError('Select a member to transfer to.');
+      return;
+    }
     setLoading(true);
     setError('');
     try {
-     await apiRaw(`/api/projects/${project._id}/transfer`, {
-  method: 'PATCH',
-  body: { newOwnerId: selectedUserId },
-});
+      await apiRaw(`/api/projects/${project._id}/transfer`, {
+        method: 'PATCH',
+        body: { newOwnerId: selectedUserId },
+      });
       onTransferred();
       onClose();
     } catch (e: unknown) {
@@ -48,7 +53,9 @@ export function TransferOwnershipDialog({ open, project, onClose, onTransferred 
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="sm:max-w-[420px]">
         <DialogHeader>
-          <DialogTitle>Transfer ownership</DialogTitle>
+          <DialogTitle className="font-serif text-2xl font-normal tracking-tight">
+            Transfer ownership
+          </DialogTitle>
         </DialogHeader>
 
         <div className="space-y-4 py-2">
@@ -61,18 +68,16 @@ export function TransferOwnershipDialog({ open, project, onClose, onTransferred 
             {members.length === 0 ? (
               <p className="text-xs text-muted-foreground">No other members to transfer to.</p>
             ) : (
-              <div className="sketch-card divide-y divide-[var(--sketch-stroke)]/15 overflow-hidden">
+              <div className="divide-y divide-border overflow-hidden rounded-md border">
                 {members.map((m) => {
                   const user = m.user;
-                  const initials = user.name?.slice(0, 2).toUpperCase() ?? '??';
                   return (
                     <label
                       key={user._id}
-                      className={`flex cursor-pointer items-center gap-3 px-3 py-2.5 transition-colors ${
-                        selectedUserId === user._id
-                          ? 'bg-[#ffec99] text-[#1e1e1e]'
-                          : 'hover:bg-muted/60'
-                      }`}
+                      className={cn(
+                        'flex cursor-pointer items-center gap-3 px-3 py-2.5 transition-colors',
+                        selectedUserId === user._id ? 'bg-muted' : 'hover:bg-muted/50',
+                      )}
                     >
                       <input
                         type="radio"
@@ -80,14 +85,14 @@ export function TransferOwnershipDialog({ open, project, onClose, onTransferred 
                         value={user._id}
                         checked={selectedUserId === user._id}
                         onChange={() => setSelectedUserId(user._id)}
-                        className="accent-[#6965db]"
+                        className="accent-foreground"
                       />
-                      <div className="flex h-7 w-7 items-center justify-center rounded-full border border-[#1e1e1e] bg-[#a5d8ff] text-[10px] font-bold text-[#1e1e1e]">
-                        {initials}
+                      <div className="flex h-7 w-7 items-center justify-center rounded-full border bg-background font-mono text-[10px] font-medium text-foreground">
+                        {initials(user.name)}
                       </div>
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-bold">{user.name}</p>
-                        <p className="truncate text-xs opacity-75">{user.email}</p>
+                        <p className="truncate text-sm font-medium text-foreground">{user.name}</p>
+                        <p className="truncate font-mono text-[11px] text-muted-foreground">{user.email}</p>
                       </div>
                     </label>
                   );
@@ -96,11 +101,21 @@ export function TransferOwnershipDialog({ open, project, onClose, onTransferred 
             )}
           </div>
 
-          {error && <p role="alert" className="text-xs font-semibold text-[#c92a2a] dark:text-[#ff8787]">{error}</p>}
+          {error && (
+            <p role="alert" className="text-xs font-medium text-destructive">
+              {error}
+            </p>
+          )}
         </div>
 
         <DialogFooter className="gap-2">
-          <Button variant="outline" size="sm" onClick={onClose} disabled={loading}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onClose}
+            disabled={loading}
+            className="rounded-md font-mono text-xs"
+          >
             Cancel
           </Button>
           <Button
@@ -108,7 +123,9 @@ export function TransferOwnershipDialog({ open, project, onClose, onTransferred 
             size="sm"
             onClick={handleTransfer}
             disabled={loading || !selectedUserId || members.length === 0}
+            className="rounded-md bg-destructive font-mono text-xs text-destructive-foreground hover:bg-destructive/90"
           >
+            {loading && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
             {loading ? 'Transferring…' : 'Transfer ownership'}
           </Button>
         </DialogFooter>

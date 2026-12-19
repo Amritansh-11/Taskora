@@ -11,7 +11,6 @@ import type { Project, Role } from '@/lib/types';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
@@ -27,7 +26,7 @@ import { Label } from '@/components/ui/label';
 import { initials } from '@/lib/utils';
 
 const inviteSchema = z.object({
-  email: z.string().email('Please enter a valid email address'),
+  email: z.string().email('Enter a valid email address'),
   role: z.enum(['admin', 'member', 'viewer']),
 });
 type InviteValues = z.infer<typeof inviteSchema>;
@@ -86,21 +85,21 @@ export function ProjectMembersPanel({
   const validMembers = project.members.filter((m) => typeof m.user !== 'string' && m.user?._id);
 
   return (
-    <Card>
-      <CardHeader className="border-b-2 border-[var(--sketch-stroke)]/20 px-4 py-3">
+    <Card className="rounded-lg border bg-card shadow-sm">
+      <CardHeader className="border-b px-4 py-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Users className="h-4 w-4 text-foreground" aria-hidden="true" />
-            <CardTitle className="text-2xl">Members</CardTitle>
-            <Badge variant="secondary" className="text-[11px]">
+            <Users className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+            <CardTitle className="text-sm font-semibold tracking-tight">Members</CardTitle>
+            <span className="rounded border bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
               {validMembers.length}
-            </Badge>
+            </span>
           </div>
           {canManage && (
             <Dialog open={open} onOpenChange={setOpen}>
               <DialogTrigger asChild>
-                <Button size="sm" variant="outline">
-                  <Plus className="h-3.5 w-3.5" />
+                <Button size="sm" variant="outline" className="h-8 rounded-md font-mono text-xs">
+                  <Plus className="mr-1 h-3.5 w-3.5" />
                   Invite
                 </Button>
               </DialogTrigger>
@@ -108,7 +107,7 @@ export function ProjectMembersPanel({
                 <DialogHeader>
                   <DialogTitle>Invite a teammate</DialogTitle>
                   <DialogDescription>
-                    Send an email invite to join {project.name}.
+                    Send an email invitation to join {project.name}.
                   </DialogDescription>
                 </DialogHeader>
                 <form onSubmit={handleSubmit(invite)} className="space-y-4" noValidate>
@@ -119,10 +118,11 @@ export function ProjectMembersPanel({
                       type="email"
                       placeholder="teammate@company.com"
                       aria-invalid={Boolean(errors.email)}
+                      className="rounded-md border border-input bg-background"
                       {...register('email')}
                     />
                     {errors.email && (
-                      <p role="alert" className="text-xs font-semibold text-[#c92a2a] dark:text-[#ff8787]">
+                      <p role="alert" className="text-xs font-medium text-destructive">
                         {errors.email.message}
                       </p>
                     )}
@@ -133,7 +133,7 @@ export function ProjectMembersPanel({
                       value={watch('role')}
                       onValueChange={(v) => setValue('role', v as Role)}
                     >
-                      <SelectTrigger id="invite-role">
+                      <SelectTrigger id="invite-role" className="rounded-md border border-input bg-background">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -144,8 +144,8 @@ export function ProjectMembersPanel({
                     </Select>
                   </div>
                   <DialogFooter>
-                    <Button type="submit" disabled={isSubmitting}>
-                      {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
+                    <Button type="submit" disabled={isSubmitting} className="rounded-md font-mono text-xs">
+                      {isSubmitting && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
                       {isSubmitting ? 'Sending…' : 'Send invitation'}
                     </Button>
                   </DialogFooter>
@@ -161,20 +161,23 @@ export function ProjectMembersPanel({
           return (
             <div key={`${m.user._id}-${m.role}`} className="flex items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-2.5">
-                <Avatar className="h-8 w-8 border-[1.5px] border-[var(--sketch-stroke)]">
-                  <AvatarFallback className="bg-[#a5d8ff] text-xs font-bold text-[#1e1e1e]">
+                <Avatar className="h-7 w-7 border">
+                  <AvatarFallback className="bg-muted font-mono text-[10px] font-medium text-foreground">
                     {initials(m.user.name)}
                   </AvatarFallback>
                 </Avatar>
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-bold text-foreground">{m.user.name}</p>
-                  <p className="truncate text-xs text-muted-foreground">{m.user.email}</p>
+                  <p className="truncate text-sm font-medium text-foreground">{m.user.name}</p>
+                  <p className="truncate font-mono text-[11px] text-muted-foreground">{m.user.email}</p>
                 </div>
               </div>
               <div className="flex shrink-0 items-center gap-1">
                 {canManage && !isOwner ? (
                   <Select value={m.role} onValueChange={(v) => changeRole(m.user._id, v as Role)}>
-                    <SelectTrigger className="h-8 w-[104px] text-xs" aria-label={`Role for ${m.user.name}`}>
+                    <SelectTrigger
+                      className="h-8 w-[104px] rounded-md border border-input bg-background font-mono text-xs"
+                      aria-label={`Role for ${m.user.name}`}
+                    >
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -184,15 +187,15 @@ export function ProjectMembersPanel({
                     </SelectContent>
                   </Select>
                 ) : (
-                  <Badge variant={isOwner ? 'default' : 'secondary'} className="capitalize">
+                  <span className="rounded border bg-muted/60 px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
                     {isOwner ? 'Owner' : m.role}
-                  </Badge>
+                  </span>
                 )}
                 {canManage && !isOwner && (
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="h-8 w-8 text-muted-foreground hover:bg-[#ffc9c9] hover:text-[#1e1e1e]"
+                    className="h-8 w-8 rounded-md text-muted-foreground hover:bg-muted hover:text-destructive"
                     onClick={() => removeMember(m.user._id)}
                     aria-label={`Remove ${m.user.name}`}
                   >

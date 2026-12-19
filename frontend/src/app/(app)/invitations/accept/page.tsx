@@ -39,32 +39,32 @@ function AcceptInvitationInner() {
   }, [token, router]);
 
   return (
-    <main className="container flex min-h-[60vh] items-center justify-center">
-      <Card className="w-full max-w-md">
+    <div className="flex min-h-[60vh] items-center justify-center">
+      <Card className="w-full max-w-md rounded-lg border bg-card shadow-sm">
         <CardHeader className="text-center">
-          <div className="sketch-pill mx-auto mb-2 flex h-12 w-12 items-center justify-center bg-[#ffec99] text-[#1e1e1e]">
+          <div className="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-md border bg-muted text-foreground">
             {status === 'pending' ? (
-              <Loader2 className="h-5 w-5 animate-spin" />
+              <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
-              <AlertCircle className="h-5 w-5" />
+              <AlertCircle className="h-4 w-4 text-destructive" />
             )}
           </div>
-          <CardTitle className="text-3xl">
+          <CardTitle className="font-serif text-2xl font-normal tracking-tight">
             {status === 'pending' ? 'Accepting invitation…' : 'Invitation problem'}
           </CardTitle>
           <CardDescription>
-            {status === 'pending' ? 'Hang tight, redirecting to your Taskora. board.' : message}
+            {status === 'pending' ? 'Hang tight, redirecting to the Taskora project.' : message}
           </CardDescription>
         </CardHeader>
         <CardContent className="flex justify-center">
           {status === 'error' && (
-            <Button variant="outline" asChild>
+            <Button variant="outline" asChild className="rounded-md font-mono text-xs">
               <Link href="/dashboard">Go to dashboard</Link>
             </Button>
           )}
         </CardContent>
       </Card>
-    </main>
+    </div>
   );
 }
 
@@ -72,8 +72,8 @@ export default function AcceptInvitationPage() {
   return (
     <Suspense
       fallback={
-        <div className="container flex min-h-[60vh] items-center justify-center">
-          <Skeleton className="sketch-card h-44 w-full max-w-md" />
+        <div className="flex min-h-[60vh] items-center justify-center">
+          <Skeleton className="h-44 w-full max-w-md rounded-lg" />
         </div>
       }
     >
