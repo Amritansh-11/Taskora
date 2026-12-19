@@ -14,7 +14,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 
-const schema = z.object({ email: z.string().email('Please enter a valid email address') });
+const schema = z.object({ email: z.string().email('Enter a valid email address') });
 type FormValues = z.infer<typeof schema>;
 
 export default function ForgotPasswordPage() {
@@ -34,17 +34,24 @@ export default function ForgotPasswordPage() {
 
   return (
     <AuthShell>
-      <Card>
-        <CardHeader className="text-center">
-          <CardTitle className="text-4xl">Reset your password</CardTitle>
-          <CardDescription>We&apos;ll email you a link to set a new Taskora. password.</CardDescription>
+      <Card className="rounded-lg border bg-card shadow-sm">
+        <CardHeader className="space-y-1.5 pb-4">
+          <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+            Account recovery
+          </p>
+          <CardTitle className="font-serif text-3xl font-normal tracking-tight">
+            Reset your password
+          </CardTitle>
+          <CardDescription>
+            We&apos;ll email you a link to set a new Taskora password.
+          </CardDescription>
         </CardHeader>
         <CardContent>
           {sent ? (
-            <div className="sketch-card bg-[#b2f2bb] p-4 text-center text-[#1e1e1e]">
-              <CheckCircle2 className="mx-auto mb-2 h-6 w-6" />
-              <p className="text-sm font-bold">Check your inbox</p>
-              <p className="mt-1 text-xs font-medium">
+            <div className="rounded-md border bg-muted/40 p-4 text-center">
+              <CheckCircle2 className="mx-auto mb-2 h-5 w-5 text-foreground" />
+              <p className="text-sm font-medium text-foreground">Check your inbox</p>
+              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
                 If an account exists for that email, a reset link has been sent.
               </p>
             </div>
@@ -59,16 +66,21 @@ export default function ForgotPasswordPage() {
                   autoComplete="email"
                   aria-invalid={Boolean(errors.email)}
                   aria-describedby={errors.email ? 'email-error' : undefined}
+                  className="rounded-md border border-input bg-background"
                   {...register('email')}
                 />
                 {errors.email && (
-                  <p id="email-error" role="alert" className="text-xs font-semibold text-[#c92a2a] dark:text-[#ff8787]">
+                  <p id="email-error" role="alert" className="text-xs font-medium text-destructive">
                     {errors.email.message}
                   </p>
                 )}
               </div>
-              <Button type="submit" className="w-full" disabled={isSubmitting}>
-                {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
+              <Button
+                type="submit"
+                className="w-full rounded-md font-mono text-xs tracking-wide transition-transform active:scale-[0.98]"
+                disabled={isSubmitting}
+              >
+                {isSubmitting && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
                 {isSubmitting ? 'Sending…' : 'Send reset link'}
               </Button>
             </form>
@@ -76,7 +88,7 @@ export default function ForgotPasswordPage() {
           <p className="mt-5 text-center text-sm text-muted-foreground">
             <Link
               href="/login"
-              className="font-semibold text-[#6965db] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6965db] rounded"
+              className="font-medium text-foreground underline underline-offset-4 hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
             >
               Back to login
             </Link>

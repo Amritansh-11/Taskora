@@ -1,30 +1,36 @@
 import type { Metadata } from 'next';
-import { Caveat, Nunito } from 'next/font/google';
+import { Inter, JetBrains_Mono, Playfair_Display } from 'next/font/google';
 import { Toaster } from 'sonner';
 import { AuthProvider } from '@/components/providers/auth-provider';
 import { ThemeProvider } from '@/components/providers/theme-provider';
 import './globals.css';
 
-const nunito = Nunito({
+const inter = Inter({
   subsets: ['latin'],
   variable: '--font-sans',
   display: 'swap',
 });
 
-const caveat = Caveat({
+const playfair = Playfair_Display({
   subsets: ['latin'],
-  variable: '--font-hand',
+  variable: '--font-serif',
+  display: 'swap',
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ['latin'],
+  variable: '--font-mono',
   display: 'swap',
 });
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000'),
   title: {
-    default: 'Taskora — Plan work, ship faster, see updates instantly.',
+    default: 'Taskora — Real-time project management',
     template: '%s — Taskora',
   },
   description:
-    'Taskora is a real-time project management whiteboard for teams. Plan work, ship faster, see updates instantly.',
+    'Collaborative project & task management with real-time updates. Plan work, ship faster, see updates instantly.',
 
   icons: {
     icon: '/icon.svg',
@@ -33,9 +39,9 @@ export const metadata: Metadata = {
   },
 
   openGraph: {
-    title: 'Taskora — Plan work, ship faster, see updates instantly.',
+    title: 'Taskora — Real-time project management',
     description:
-      'Real-time collaborative project & task management for teams.',
+      'Collaborative project & task management with real-time updates.',
     siteName: 'Taskora',
     images: [
       {
@@ -51,9 +57,9 @@ export const metadata: Metadata = {
 
   twitter: {
     card: 'summary_large_image',
-    title: 'Taskora — Plan work, ship faster, see updates instantly.',
+    title: 'Taskora — Real-time project management',
     description:
-      'Real-time collaborative project & task management for teams.',
+      'Collaborative project & task management with real-time updates.',
     images: ['/og-image.png'],
   },
 };
@@ -74,7 +80,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className={`${nunito.variable} ${caveat.variable}`} suppressHydrationWarning>
+    <html
+      lang="en"
+      className={`${inter.variable} ${playfair.variable} ${jetbrainsMono.variable}`}
+      suppressHydrationWarning
+    >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>

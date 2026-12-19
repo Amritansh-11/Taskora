@@ -51,14 +51,19 @@ function ResetPasswordInner() {
   };
 
   return (
-    <Card>
-      <CardHeader className="text-center">
-        <CardTitle className="text-4xl">Set a new password</CardTitle>
+    <Card className="rounded-lg border bg-card shadow-sm">
+      <CardHeader className="space-y-1.5 pb-4">
+        <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+          New credentials
+        </p>
+        <CardTitle className="font-serif text-3xl font-normal tracking-tight">
+          Set a new password
+        </CardTitle>
         <CardDescription>Choose a strong password you don&apos;t use elsewhere.</CardDescription>
       </CardHeader>
       <CardContent>
         {!token ? (
-          <div className="sketch-card bg-[#ffc9c9] p-4 text-center text-sm font-semibold text-[#1e1e1e]">
+          <div className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
             Missing reset token. Use the link from your email.
           </div>
         ) : (
@@ -71,28 +76,32 @@ function ResetPasswordInner() {
                   type={showPassword ? 'text' : 'password'}
                   placeholder="Minimum 8 characters"
                   autoComplete="new-password"
-                  className="pr-10"
                   aria-invalid={Boolean(errors.password)}
                   aria-describedby={errors.password ? 'password-error' : undefined}
+                  className="rounded-md border border-input bg-background pr-10"
                   {...register('password')}
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((v) => !v)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#6965db]"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </div>
               {errors.password && (
-                <p id="password-error" role="alert" className="text-xs font-semibold text-[#c92a2a] dark:text-[#ff8787]">
+                <p id="password-error" role="alert" className="text-xs font-medium text-destructive">
                   {errors.password.message}
                 </p>
               )}
             </div>
-            <Button type="submit" className="w-full" disabled={isSubmitting}>
-              {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
+            <Button
+              type="submit"
+              className="w-full rounded-md font-mono text-xs tracking-wide transition-transform active:scale-[0.98]"
+              disabled={isSubmitting}
+            >
+              {isSubmitting && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
               {isSubmitting ? 'Saving…' : 'Reset password'}
             </Button>
           </form>
@@ -100,7 +109,7 @@ function ResetPasswordInner() {
         <p className="mt-5 text-center text-sm text-muted-foreground">
           <Link
             href="/login"
-            className="font-semibold text-[#6965db] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6965db] rounded"
+            className="font-medium text-foreground underline underline-offset-4 hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
           >
             Back to login
           </Link>
@@ -113,7 +122,7 @@ function ResetPasswordInner() {
 export default function ResetPasswordPage() {
   return (
     <AuthShell>
-      <Suspense fallback={<Skeleton className="sketch-card h-72 w-full" />}>
+      <Suspense fallback={<Skeleton className="h-72 w-full rounded-lg" />}>
         <ResetPasswordInner />
       </Suspense>
     </AuthShell>

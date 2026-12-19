@@ -19,7 +19,7 @@ import { cn } from '@/lib/utils';
 
 const schema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters').max(80),
-  email: z.string().email('Please enter a valid email address'),
+  email: z.string().email('Enter a valid email address'),
   password: z
     .string()
     .min(8, 'Must be at least 8 characters')
@@ -44,7 +44,7 @@ export default function RegisterPage() {
 
   const passwordVal = watch('password') ?? '';
   const checks = [
-    { label: '8+ chars', met: passwordVal.length >= 8 },
+    { label: '8+ characters', met: passwordVal.length >= 8 },
     { label: 'Uppercase', met: /[A-Z]/.test(passwordVal) },
     { label: 'Lowercase', met: /[a-z]/.test(passwordVal) },
     { label: 'Number', met: /[0-9]/.test(passwordVal) },
@@ -69,10 +69,15 @@ export default function RegisterPage() {
 
   return (
     <AuthShell>
-      <Card>
-        <CardHeader className="text-center">
-          <CardTitle className="text-4xl">Create your account</CardTitle>
-          <CardDescription>Start collaborating on Taskora. in 60 seconds</CardDescription>
+      <Card className="rounded-lg border bg-card shadow-sm">
+        <CardHeader className="space-y-1.5 pb-4">
+          <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+            Get started
+          </p>
+          <CardTitle className="font-serif text-3xl font-normal tracking-tight">
+            Create your account
+          </CardTitle>
+          <CardDescription>Start collaborating on Taskora in 60 seconds</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
@@ -84,10 +89,11 @@ export default function RegisterPage() {
                 autoComplete="name"
                 aria-invalid={Boolean(errors.name)}
                 aria-describedby={errors.name ? 'name-error' : undefined}
+                className="rounded-md border border-input bg-background"
                 {...register('name')}
               />
               {errors.name && (
-                <p id="name-error" role="alert" className="text-xs font-semibold text-[#c92a2a] dark:text-[#ff8787]">
+                <p id="name-error" role="alert" className="text-xs font-medium text-destructive">
                   {errors.name.message}
                 </p>
               )}
@@ -102,10 +108,11 @@ export default function RegisterPage() {
                 autoComplete="email"
                 aria-invalid={Boolean(errors.email)}
                 aria-describedby={errors.email ? 'email-error' : undefined}
+                className="rounded-md border border-input bg-background"
                 {...register('email')}
               />
               {errors.email && (
-                <p id="email-error" role="alert" className="text-xs font-semibold text-[#c92a2a] dark:text-[#ff8787]">
+                <p id="email-error" role="alert" className="text-xs font-medium text-destructive">
                   {errors.email.message}
                 </p>
               )}
@@ -119,44 +126,48 @@ export default function RegisterPage() {
                   type={showPassword ? 'text' : 'password'}
                   placeholder="Create a strong password"
                   autoComplete="new-password"
-                  className="pr-10"
                   aria-invalid={Boolean(errors.password)}
                   aria-describedby={errors.password ? 'password-error' : 'password-hints'}
+                  className="rounded-md border border-input bg-background pr-10"
                   {...register('password')}
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((v) => !v)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#6965db]"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </div>
               {errors.password && (
-                <p id="password-error" role="alert" className="text-xs font-semibold text-[#c92a2a] dark:text-[#ff8787]">
+                <p id="password-error" role="alert" className="text-xs font-medium text-destructive">
                   {errors.password.message}
                 </p>
               )}
 
-              <div id="password-hints" className="grid grid-cols-2 gap-1.5 pt-1">
+              <div id="password-hints" className="grid grid-cols-2 gap-1.5 pt-1 font-mono text-[11px]">
                 {checks.map((c) => (
                   <span
                     key={c.label}
                     className={cn(
-                      'inline-flex items-center gap-1.5 text-xs font-medium',
-                      c.met ? 'text-[#2b8a3e] dark:text-[#b2f2bb]' : 'text-muted-foreground',
+                      'inline-flex items-center gap-1.5 transition-colors',
+                      c.met ? 'text-foreground' : 'text-muted-foreground/70',
                     )}
                   >
-                    <Check className={cn('h-3 w-3', c.met ? 'opacity-100' : 'opacity-35')} />
+                    <Check className={cn('h-3 w-3', c.met ? 'opacity-100' : 'opacity-30')} />
                     {c.label}
                   </span>
                 ))}
               </div>
             </div>
 
-            <Button type="submit" className="w-full" disabled={loading}>
-              {loading && <Loader2 className="h-4 w-4 animate-spin" />}
+            <Button
+              type="submit"
+              className="w-full rounded-md font-mono text-xs tracking-wide transition-transform active:scale-[0.98]"
+              disabled={loading}
+            >
+              {loading && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
               {loading ? 'Creating account…' : 'Create account'}
             </Button>
           </form>
@@ -165,7 +176,7 @@ export default function RegisterPage() {
             Already have an account?{' '}
             <Link
               href="/login"
-              className="font-semibold text-[#6965db] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6965db] rounded"
+              className="font-medium text-foreground underline underline-offset-4 hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
             >
               Log in
             </Link>

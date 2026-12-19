@@ -1,4 +1,4 @@
-# SYNC Frontend
+# Taskora Frontend
 
 Next.js 14 (App Router) + TypeScript + Tailwind + Shadcn + Zustand + Zod.
 

@@ -14,18 +14,23 @@ export function BrandLogo({
 }: BrandLogoProps) {
   const textSize =
     size === 'xl'
-      ? 'text-6xl sm:text-7xl'
+      ? 'text-[56px] sm:text-[72px]'
       : size === 'lg'
         ? 'text-4xl'
         : size === 'sm'
-          ? 'text-2xl'
-          : 'text-3xl';
+          ? 'text-xl'
+          : 'text-2xl';
 
   const content = (
-    <span className={cn('inline-flex items-baseline font-hand font-bold tracking-tight select-none', className)}>
-      <span className={cn('leading-none text-foreground', textSize)}>
-        Taskora<span className="text-muted-foreground">.</span>
-      </span>
+    <span
+      className={cn(
+        'inline-flex items-baseline font-serif font-normal leading-none tracking-tight select-none text-foreground',
+        textSize,
+        className,
+      )}
+    >
+      Taskora
+      <span className="text-muted-foreground/45">.</span>
     </span>
   );
 
@@ -34,7 +39,7 @@ export function BrandLogo({
   return (
     <Link
       href={href}
-      className="inline-flex items-center rounded-md px-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6965db]"
+      className="inline-flex items-center rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
       aria-label="Taskora home"
     >
       {content}
