@@ -40,7 +40,10 @@ CORS_ORIGINS: z.string().default('http://localhost:3000,https://sync-main.vercel
    * or `none` (cross-origin like Vercel + Render).
    * If unset, we pick based on COOKIE_SECURE: `none` in secure mode, `lax` otherwise.
    */
- COOKIE_SAMESITE: z.enum(['lax', 'strict', 'none']).default('none'),
+  COOKIE_SAMESITE: z.preprocess(
+    (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+    z.enum(['lax', 'strict', 'none']).optional(),
+  ),
 
   // === Storage ===
   // `cloudinary` (default for prod) or `s3` (MinIO/S3 for local Docker dev).

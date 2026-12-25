@@ -2,11 +2,14 @@ import { asyncHandler } from '../utils/asyncHandler';
 import { created, noContent, ok } from '../utils/apiResponse';
 import {
   acceptInvitation,
+  acceptInvitationById,
   changeMemberRole,
   createProject,
+  declineInvitationById,
   deleteProject,
   getProjectById,
   inviteMember,
+  listPendingInvitations,
   listProjectsForUser,
   removeMember,
   updateProject,
@@ -88,6 +91,13 @@ export const invite = asyncHandler(async (req, res) => {
   });
 });
 
+export const pendingInvites = asyncHandler(async (req, res) => {
+  if (!req.user) throw new UnauthorizedError();
+
+  const items = await listPendingInvitations(req.user.id, req.user.email);
+  return ok(res, items);
+});
+
 export const acceptInvite = asyncHandler(async (req, res) => {
   if (!req.user) throw new UnauthorizedError();
 
@@ -104,6 +114,31 @@ export const acceptInvite = asyncHandler(async (req, res) => {
   return ok(res, {
     projectId: String(project._id),
   });
+});
+
+export const acceptInviteById = asyncHandler(async (req, res) => {
+  if (!req.user) throw new UnauthorizedError();
+
+  const project = await acceptInvitationById(req.params.invitationId, req.user.id);
+
+  if (!project) {
+    throw new NotFoundError('Project not found');
+  }
+
+  emitToProject(String(project._id), 'project:member_added', {
+    userId: req.user.id,
+  });
+
+  return ok(res, {
+    projectId: String(project._id),
+  });
+});
+
+export const declineInviteById = asyncHandler(async (req, res) => {
+  if (!req.user) throw new UnauthorizedError();
+
+  const result = await declineInvitationById(req.params.invitationId, req.user.id);
+  return ok(res, result);
 });
 
 export const setMemberRole = asyncHandler(async (req, res) => {

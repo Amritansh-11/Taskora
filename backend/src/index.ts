@@ -3,6 +3,9 @@ import './types/express';
 import server from './app';
 import { env } from './config/env';
 import { logger } from './config/logger';
+import { getEmail } from './services/email';
+
+getEmail();
 
 // Local + Render bootstrap.
 // On Vercel `experimentalServices`, this file is NOT used — Vercel imports the

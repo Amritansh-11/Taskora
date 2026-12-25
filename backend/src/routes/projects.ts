@@ -5,6 +5,7 @@ import { validate } from '../middleware/validate';
 import {
   acceptInviteSchema,
   activityQuery,
+  invitationIdParam,
   inviteSchema,
   memberRoleSchema,
   projectCreateSchema,
@@ -19,7 +20,10 @@ r.use(requireAuth);
 
 r.get('/', validate(projectListQuery, 'query'), ctrl.list);
 r.post('/', validate(projectCreateSchema), ctrl.create);
+r.get('/invitations/pending', ctrl.pendingInvites);
 r.post('/accept-invite', validate(acceptInviteSchema), ctrl.acceptInvite);
+r.post('/invitations/:invitationId/accept', validate(invitationIdParam, 'params'), ctrl.acceptInviteById);
+r.post('/invitations/:invitationId/decline', validate(invitationIdParam, 'params'), ctrl.declineInviteById);
 
 r.get('/:projectId', requireProjectRole('viewer'), ctrl.detail);
 r.patch('/:projectId', requireProjectRole('admin'), validate(projectUpdateSchema), ctrl.update);

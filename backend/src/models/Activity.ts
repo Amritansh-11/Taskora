@@ -9,6 +9,7 @@ export type ActivityAction =
   | 'project.member_role_changed'
   | 'project.invite_sent'
   | 'project.invite_accepted'
+  | 'project.invite_declined'
   | 'task.created'
   | 'task.updated'
   | 'task.deleted'

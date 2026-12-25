@@ -26,6 +26,10 @@ export const acceptInviteSchema = z.object({
   token: z.string().min(10),
 });
 
+export const invitationIdParam = z.object({
+  invitationId: objectId,
+});
+
 export const memberRoleSchema = z.object({
   role: z.enum(['admin', 'member', 'viewer']),
 });

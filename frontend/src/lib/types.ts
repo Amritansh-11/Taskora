@@ -99,3 +99,19 @@ export const NotificationSchema = z.object({
   createdAt: z.string(),
 });
 export type Notification = z.infer<typeof NotificationSchema>;
+
+export const PendingInvitationSchema = z.object({
+  _id: z.string(),
+  project: z.object({
+    _id: z.string(),
+    name: z.string(),
+    description: z.string().optional(),
+    status: z.enum(['active', 'archived']).optional(),
+  }),
+  invitedBy: UserRefSchema.or(z.string()).nullable().optional(),
+  role: RoleSchema,
+  status: z.enum(['pending', 'accepted', 'declined', 'revoked', 'expired']).default('pending'),
+  createdAt: z.string(),
+  expiresAt: z.string(),
+});
+export type PendingInvitation = z.infer<typeof PendingInvitationSchema>;

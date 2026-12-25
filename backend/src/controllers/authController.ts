@@ -15,12 +15,19 @@ import { User } from '../models/User';
 
 const REFRESH_COOKIE = 'sync_rt';
 
+function resolveSameSite(secure: boolean): CookieOptions['sameSite'] {
+  if (env.COOKIE_SAMESITE === 'none' && !secure) {
+    // Browsers reject SameSite=None cookies without Secure; fall back to Lax on plain HTTP.
+    return 'lax';
+  }
+  return env.COOKIE_SAMESITE ?? (secure ? 'none' : 'lax');
+}
+
 function cookieOpts(expires?: Date): CookieOptions {
   const secure = env.COOKIE_SECURE || env.isProd;
   // Auto-pick SameSite unless explicitly overridden: `none` for cross-origin
   // (Vercel + Render), `lax` for same-origin (Vercel single-deploy) or local dev.
-  const sameSite: CookieOptions['sameSite'] =
-    env.COOKIE_SAMESITE ?? (secure ? 'none' : 'lax');
+  const sameSite = resolveSameSite(secure);
   return {
     httpOnly: true,
     secure,
@@ -35,11 +42,17 @@ function cookieOpts(expires?: Date): CookieOptions {
 // immediately visible in Vercel/Render logs without needing to repro a login.
 import { logger as _bootLogger } from '../config/logger';
 const _bootSecure = env.COOKIE_SECURE || env.isProd;
+const _bootSameSite = resolveSameSite(_bootSecure);
+if (env.COOKIE_SAMESITE === 'none' && !_bootSecure) {
+  _bootLogger.warn(
+    'COOKIE_SAMESITE=none requires COOKIE_SECURE=true; falling back to lax for insecure HTTP',
+  );
+}
 _bootLogger.info(
   {
     cookieName: REFRESH_COOKIE,
     path: env.COOKIE_PATH,
-    sameSite: env.COOKIE_SAMESITE ?? (_bootSecure ? 'none' : 'lax'),
+    sameSite: _bootSameSite,
     secure: _bootSecure,
     domain: env.COOKIE_DOMAIN || '(none)',
   },

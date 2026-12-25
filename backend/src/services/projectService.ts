@@ -1,15 +1,18 @@
 import { Types } from 'mongoose';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { Project, type ProjectDoc, type ProjectRole } from '../models/Project';
-import { User } from '../models/User';
-import { Invitation } from '../models/Invitation';
+import { User, type UserDoc } from '../models/User';
+import { Invitation, type InvitationDoc } from '../models/Invitation';
+import { Notification } from '../models/Notification';
 import { Task } from '../models/Task';
 import { File as FileModel } from '../models/File';
 import { Activity } from '../models/Activity';
 import { logActivity } from './activityService';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
 import { signToken, verifyToken, type InvitePayload } from '../utils/jwt';
+import { parseDurationMs } from '../utils/ms';
 import { invitationEmail, sendEmail } from './emailService';
+import { emitToUser } from '../sockets/emit';
 import { env } from '../config/env';
 import { memoryCache, cacheKey } from '../cache/memoryCache';
 
@@ -126,11 +129,22 @@ export async function deleteProject(projectId: string, userId: string) {
   invalidateUserProjectCache(userId);
 }
 
+function hashInviteToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+function tokensMatch(rawToken: string, storedHash: string): boolean {
+  const actual = Buffer.from(hashInviteToken(rawToken), 'hex');
+  const expected = Buffer.from(storedHash, 'hex');
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
+
 export async function inviteMember(projectId: string, inviterId: string, email: string, role: ProjectRole) {
+  const normalizedEmail = email.trim().toLowerCase();
   const project = await Project.findById(projectId).populate('owner', 'name');
   if (!project) throw new NotFoundError('Project not found');
 
-  const existing = await User.findOne({ email });
+  const existing = await User.findOne({ email: normalizedEmail });
   if (existing) {
     const already = String(project.owner._id) === String(existing._id) ||
       project.members.some((m) => String(m.user) === String(existing._id));
@@ -138,10 +152,10 @@ export async function inviteMember(projectId: string, inviterId: string, email: 
   }
 
   const jti = randomUUID();
-  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // mirror INVITE TTL default
+  const expiresAt = new Date(Date.now() + parseDurationMs(env.INVITE_TOKEN_TTL));
   const token = signToken<InvitePayload>('invite', {
     projectId,
-    email,
+    email: normalizedEmail,
     role,
     type: 'invite',
     jti,
@@ -149,67 +163,141 @@ export async function inviteMember(projectId: string, inviterId: string, email: 
 
   await Invitation.create({
     project: project._id,
-    email,
+    email: normalizedEmail,
     role,
     jti,
+    tokenHash: hashInviteToken(token),
+    status: 'pending',
     invitedBy: inviterId,
     expiresAt,
   });
 
   const inviter = await User.findById(inviterId).lean();
+  const inviterName = inviter?.name || 'A teammate';
   const inviteUrl = `${env.FRONTEND_URL}/invitations/accept?token=${encodeURIComponent(token)}`;
   const { subject, html } = invitationEmail({
     inviteUrl,
     projectName: project.name,
-    inviterName: inviter?.name || 'A teammate',
+    inviterName,
     role,
   });
-  await sendEmail({ to: email, subject, html });
+  try {
+    await sendEmail({ to: normalizedEmail, subject, html });
+  } catch (err) {
+    await Invitation.deleteOne({ jti }).catch(() => undefined);
+    throw err;
+  }
+
+  // Supersede any older unaccepted pending invitations for the same project + email
+  await Invitation.updateMany(
+    {
+      project: project._id,
+      email: normalizedEmail,
+      jti: { $ne: jti },
+      acceptedAt: { $exists: false },
+      declinedAt: { $exists: false },
+      revokedAt: { $exists: false },
+      $or: [{ status: 'pending' }, { status: { $exists: false } }],
+    },
+    { $set: { status: 'revoked', revokedAt: new Date() } },
+  );
 
   await logActivity({
     project: project._id,
     actor: inviterId,
     action: 'project.invite_sent',
-    metadata: { email, role },
+    metadata: { email: normalizedEmail, role },
   });
+
+  if (existing) {
+    const notification = await Notification.create({
+      user: existing._id,
+      kind: 'project.invited',
+      project: project._id,
+      actor: inviterId,
+      message: `${inviterName} invited you to join ${project.name} as ${role}`,
+    });
+    emitToUser(String(existing._id), 'notification', notification.toJSON());
+    emitToUser(String(existing._id), 'project:invited', { projectId: String(project._id) });
+  }
 
   return { token, expiresAt };
 }
 
-export async function acceptInvitation(rawToken: string, userId: string) {
-  let payload: InvitePayload;
-  try {
-    payload = verifyToken<InvitePayload>('invite', rawToken);
-  } catch {
-    throw new BadRequestError('Invitation is invalid or has expired');
-  }
+export async function listPendingInvitations(userId: string, fallbackEmail: string) {
+  const user = await User.findById(userId).select('email').lean();
+  const normalizedEmail = (user?.email ?? fallbackEmail).trim().toLowerCase();
+  const now = new Date();
 
-  const invite = await Invitation.findOne({ jti: payload.jti });
+  const invites = await Invitation.find({
+    email: normalizedEmail,
+    expiresAt: { $gt: now },
+    acceptedAt: { $exists: false },
+    declinedAt: { $exists: false },
+    revokedAt: { $exists: false },
+    $or: [{ status: 'pending' }, { status: { $exists: false } }],
+  })
+    .select('-tokenHash -jti')
+    .populate('project', 'name description status')
+    .populate('invitedBy', 'name email avatarUrl')
+    .sort({ createdAt: -1 })
+    .lean();
+
+  return invites
+    .filter((inv) => Boolean(inv.project))
+    .map((inv) => ({
+      _id: String(inv._id),
+      project: inv.project,
+      invitedBy: inv.invitedBy,
+      role: inv.role,
+      status: inv.status ?? 'pending',
+      createdAt: inv.createdAt,
+      expiresAt: inv.expiresAt,
+    }));
+}
+
+async function assertPendingInviteForUser(invite: InvitationDoc | null, user: UserDoc) {
   if (!invite) throw new NotFoundError('Invitation not found');
-  if (invite.revokedAt) throw new BadRequestError('Invitation has been revoked');
-  if (invite.acceptedAt) throw new ConflictError('Invitation has already been accepted');
-
-  const user = await User.findById(userId);
-  if (!user) throw new NotFoundError('User not found');
-  if (user.email !== payload.email) {
+  if (user.email.trim().toLowerCase() !== invite.email.trim().toLowerCase()) {
     throw new ForbiddenError('This invitation was sent to a different email address');
   }
+  if (invite.revokedAt || invite.status === 'revoked') {
+    throw new BadRequestError('Invitation has been revoked');
+  }
+  if (invite.declinedAt || invite.status === 'declined') {
+    throw new BadRequestError('Invitation has been declined');
+  }
+  if (invite.acceptedAt || invite.status === 'accepted') {
+    throw new ConflictError('Invitation has already been accepted');
+  }
+  if (invite.expiresAt <= new Date() || invite.status === 'expired') {
+    if (invite.status !== 'expired') {
+      invite.status = 'expired';
+      await invite.save();
+    }
+    throw new BadRequestError('Invitation has expired');
+  }
+}
 
-  const project = await Project.findById(payload.projectId);
+async function finalizeInvitationAcceptance(invite: InvitationDoc, user: UserDoc) {
+  const userId = String(user._id);
+  const project = await Project.findById(invite.project);
   if (!project) throw new NotFoundError('Project no longer exists');
 
   const already = String(project.owner) === userId ||
     project.members.some((m) => String(m.user) === userId);
   if (already) {
+    invite.status = 'accepted';
     invite.acceptedAt = new Date();
     invite.acceptedBy = user._id;
     await invite.save();
     return project;
   }
 
-  project.members.push({ user: user._id, role: payload.role, joinedAt: new Date() });
+  project.members.push({ user: user._id, role: invite.role, joinedAt: new Date() });
   await project.save();
 
+  invite.status = 'accepted';
   invite.acceptedAt = new Date();
   invite.acceptedBy = user._id;
   await invite.save();
@@ -220,10 +308,73 @@ export async function acceptInvitation(rawToken: string, userId: string) {
     actor: userId,
     action: 'project.invite_accepted',
     target: { kind: 'user', id: user._id },
-    metadata: { role: payload.role },
+    metadata: { role: invite.role },
   });
 
   return project;
+}
+
+export async function acceptInvitation(rawToken: string, userId: string) {
+  let payload: InvitePayload;
+  try {
+    payload = verifyToken<InvitePayload>('invite', rawToken);
+  } catch {
+    throw new BadRequestError('Invitation is invalid or has expired');
+  }
+
+  const invite = await Invitation.findOne({ jti: payload.jti }).select('+tokenHash');
+  if (!invite) throw new NotFoundError('Invitation not found');
+  if (invite.tokenHash && !tokensMatch(rawToken, invite.tokenHash)) {
+    throw new BadRequestError('Invitation is invalid or has expired');
+  }
+
+  const user = await User.findById(userId);
+  if (!user) throw new NotFoundError('User not found');
+  if (user.email.trim().toLowerCase() !== payload.email.trim().toLowerCase()) {
+    throw new ForbiddenError('This invitation was sent to a different email address');
+  }
+
+  await assertPendingInviteForUser(invite, user);
+  return finalizeInvitationAcceptance(invite, user);
+}
+
+export async function acceptInvitationById(invitationId: string, userId: string) {
+  const [invite, user] = await Promise.all([
+    Invitation.findById(invitationId),
+    User.findById(userId),
+  ]);
+  if (!user) throw new NotFoundError('User not found');
+
+  await assertPendingInviteForUser(invite, user);
+  return finalizeInvitationAcceptance(invite!, user);
+}
+
+export async function declineInvitationById(invitationId: string, userId: string) {
+  const [invite, user] = await Promise.all([
+    Invitation.findById(invitationId),
+    User.findById(userId),
+  ]);
+  if (!user) throw new NotFoundError('User not found');
+
+  await assertPendingInviteForUser(invite, user);
+
+  invite!.status = 'declined';
+  invite!.declinedAt = new Date();
+  invite!.declinedBy = user._id;
+  await invite!.save();
+
+  const projectExists = await Project.exists({ _id: invite!.project });
+  if (projectExists) {
+    await logActivity({
+      project: invite!.project,
+      actor: userId,
+      action: 'project.invite_declined',
+      target: { kind: 'user', id: user._id },
+      metadata: { role: invite!.role },
+    });
+  }
+
+  return { invitationId: String(invite!._id), status: invite!.status };
 }
 
 export async function changeMemberRole(projectId: string, actorId: string, targetUserId: string, role: ProjectRole) {

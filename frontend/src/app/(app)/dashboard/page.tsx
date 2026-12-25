@@ -5,8 +5,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { Archive, ArrowUpRight, Clock, FolderKanban, Plus, Users } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { apiRaw } from '@/lib/api';
-import type { Project } from '@/lib/types';
+import { getSocket } from '@/lib/socket';
+import type { PendingInvitation, Project } from '@/lib/types';
 import { CreateProjectDialog } from '@/components/create-project-dialog';
+import { PendingInvitationsSection } from '@/components/pending-invitations-section';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn, initials } from '@/lib/utils';
@@ -23,7 +25,9 @@ function getMemberLabel(member: Member) {
 
 export default function DashboardPage() {
   const [items, setItems] = useState<Project[] | null>(null);
+  const [invitations, setInvitations] = useState<PendingInvitation[] | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [inviteRefreshKey, setInviteRefreshKey] = useState(0);
   const [tab, setTab] = useState<Tab>('active');
 
   useEffect(() => {
@@ -39,6 +43,34 @@ export default function DashboardPage() {
       alive = false;
     };
   }, [refreshKey, tab]);
+
+  useEffect(() => {
+    let alive = true;
+
+    (async () => {
+      const res = await apiRaw<PendingInvitation[]>('/api/projects/invitations/pending');
+      if (alive) setInvitations(res.data);
+    })().catch(() => alive && setInvitations([]));
+
+    return () => {
+      alive = false;
+    };
+  }, [inviteRefreshKey]);
+
+  useEffect(() => {
+    let socket: ReturnType<typeof getSocket> | null = null;
+    try {
+      socket = getSocket();
+    } catch {
+      return;
+    }
+
+    const onInvited = () => setInviteRefreshKey((k) => k + 1);
+    socket.on('project:invited', onInvited);
+    return () => {
+      socket?.off('project:invited', onInvited);
+    };
+  }, []);
 
   const stats = useMemo(() => {
     const projects = items ?? [];
@@ -109,6 +141,21 @@ export default function DashboardPage() {
           />
         </div>
       </section>
+
+      {/* Pending invitations */}
+      <PendingInvitationsSection
+        invitations={invitations}
+        onAccepted={(invitationId) => {
+          setInvitations((prev) => (prev ? prev.filter((inv) => inv._id !== invitationId) : []));
+          setTab('active');
+          setRefreshKey((k) => k + 1);
+          setInviteRefreshKey((k) => k + 1);
+        }}
+        onDeclined={(invitationId) => {
+          setInvitations((prev) => (prev ? prev.filter((inv) => inv._id !== invitationId) : []));
+          setInviteRefreshKey((k) => k + 1);
+        }}
+      />
 
       {/* Filter header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

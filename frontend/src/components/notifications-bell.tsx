@@ -38,8 +38,8 @@ export function NotificationsBell() {
     if (!hydrated || !user) return;
     (async () => {
       try {
-        const res = await api<any>('/api/notifications?limit=30');
-        setAll(Array.isArray(res) ? res : res?.data ?? [], 0);
+        const res = await apiRaw<any[]>('/api/notifications?limit=30');
+        setAll(Array.isArray(res.data) ? res.data : [], res.meta?.unread ?? 0);
       } catch {}
     })();
   }, [hydrated, user, setAll]);
