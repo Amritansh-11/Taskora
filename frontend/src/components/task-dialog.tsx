@@ -3,10 +3,10 @@
 import { useEffect, useState } from 'react';
 import { Loader2, Paperclip, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { api, uploadWithProgress } from '@/lib/api';
+import { api, apiRaw, uploadWithProgress } from '@/lib/api';
 import { useTasks } from '@/store/tasks';
 import { emitEditing, emitStopEditing } from '@/lib/socket';
-import type { ProjectMember, Task, TaskPriority, TaskStatus } from '@/lib/types';
+import type { ProjectMember, Sprint, Task, TaskPriority, TaskStatus } from '@/lib/types';
 import {
   Dialog,
   DialogContent,
@@ -43,8 +43,21 @@ export function TaskDialog({
   const remove = useTasks((s) => s.remove);
 
   const [draft, setDraft] = useState<Partial<Task> | null>(null);
+  const [sprints, setSprints] = useState<Sprint[]>([]);
   const [saving, setSaving] = useState(false);
   const [uploadPct, setUploadPct] = useState<number | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    apiRaw<Sprint[]>(`/api/projects/${projectId}/sprints`)
+      .then((res) => {
+        if (alive) setSprints(res.data);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [projectId]);
 
   useEffect(() => {
     if (task && !draft) setDraft({ ...task });
@@ -70,6 +83,9 @@ export function TaskDialog({
       if (current.status !== task.status) patch.status = current.status;
       if (current.priority !== task.priority) patch.priority = current.priority;
       if (current.dueDate !== task.dueDate) patch.dueDate = current.dueDate ?? null;
+      if ((current.sprintId ?? null) !== (task.sprintId ?? null)) {
+        patch.sprintId = current.sprintId ?? null;
+      }
 
       if (Object.keys(patch).length === 1) {
         onClose();
@@ -211,21 +227,46 @@ export function TaskDialog({
             </div>
           </div>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="edit-task-due-date">Due date</Label>
-            <Input
-              id="edit-task-due-date"
-              type="date"
-              value={current.dueDate ? new Date(current.dueDate).toISOString().slice(0, 10) : ''}
-              onChange={(e) =>
-                setDraft({
-                  ...current,
-                  dueDate: e.target.value ? new Date(e.target.value).toISOString() : null,
-                })
-              }
-              disabled={!canEdit}
-              className="rounded-md border border-input bg-background"
-            />
+          <div className={sprints.length > 0 ? 'grid grid-cols-2 gap-3' : undefined}>
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-task-due-date">Due date</Label>
+              <Input
+                id="edit-task-due-date"
+                type="date"
+                value={current.dueDate ? new Date(current.dueDate).toISOString().slice(0, 10) : ''}
+                onChange={(e) =>
+                  setDraft({
+                    ...current,
+                    dueDate: e.target.value ? new Date(e.target.value).toISOString() : null,
+                  })
+                }
+                disabled={!canEdit}
+                className="rounded-md border border-input bg-background"
+              />
+            </div>
+
+            {sprints.length > 0 && (
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-task-sprint">Sprint</Label>
+                <Select
+                  value={current.sprintId ?? 'none'}
+                  onValueChange={(v) => setDraft({ ...current, sprintId: v === 'none' ? null : v })}
+                  disabled={!canEdit}
+                >
+                  <SelectTrigger id="edit-task-sprint" className="rounded-md border border-input bg-background">
+                    <SelectValue placeholder="No sprint" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">No sprint</SelectItem>
+                    {sprints.map((s) => (
+                      <SelectItem key={s._id} value={s._id}>
+                        {s.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
           </div>
 
           {task.assignees.length > 0 && (

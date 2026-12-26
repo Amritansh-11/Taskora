@@ -15,9 +15,12 @@ import { errorHandler, notFound } from './middleware/errorHandler';
 import { authRouter } from './routes/auth';
 import { projectsRouter } from './routes/projects';
 import { tasksRouter } from './routes/tasks';
+import { commentsRouter } from './routes/comments';
+import { sprintsRouter } from './routes/sprints';
 import { filesRouter } from './routes/files';
 import { notificationsRouter } from './routes/notifications';
 import { callRouter } from './routes/call';
+import { searchRouter } from './routes/search';
 import { buildDocsRouter } from './docs/swagger';
 import { initSocket } from './sockets';
 
@@ -73,9 +76,12 @@ app.use(
 
   app.use('/api/auth', authRouter);
   app.use('/api/projects', projectsRouter);
+  app.use('/api/projects/:projectId/sprints', sprintsRouter);
+  app.use('/api/projects/:projectId/tasks/:taskId/comments', commentsRouter);
   app.use('/api/projects/:projectId/tasks', tasksRouter);
   app.use('/api/projects/:projectId/files', filesRouter);
   app.use('/api/tasks', callRouter);
+  app.use('/api/search', searchRouter);
   app.use('/api/notifications', notificationsRouter);
 
   app.use(notFound);

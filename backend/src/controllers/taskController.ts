@@ -6,12 +6,15 @@ import { emitToProject } from '../sockets/emit';
 import { Task } from '../models/Task';
 
 export const list = asyncHandler(async (req, res) => {
-  const { status, priority, assignee, search, sort, page, limit } = req.query as any;
+  const { status, priority, assignee, sprintId, dueFrom, dueTo, search, sort, page, limit } = req.query as any;
   const result = await svc.listTasks({
     projectId: req.projectId!,
     status,
     priority,
     assignee,
+    sprintId,
+    dueFrom,
+    dueTo,
     search,
     sort,
     page,

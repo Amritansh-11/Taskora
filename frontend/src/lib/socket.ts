@@ -12,7 +12,7 @@ import { API_URL } from './api';
 import { useAuth } from '@/store/auth';
 import { useTasks } from '@/store/tasks';
 import { useNotifications } from '@/store/notifications';
-import type { CallPresencePayload, Task } from './types';
+import type { CallPresencePayload, Task, TaskCommentItem } from './types';
 import {
   applyCallPresence,
   applyCallPresenceSnapshot,
@@ -140,6 +140,20 @@ export function emitCallJoin(taskId: string) {
 
 export function emitCallLeave(taskId: string) {
   socket?.emit('call:leave', { taskId });
+}
+
+export function subscribeCommentEvents(
+  onCreated: (payload: { taskId: string; comment: TaskCommentItem }) => void,
+  onDeleted: (payload: { taskId: string; commentId: string; deletedIds?: string[] }) => void,
+) {
+  const s = socket ?? (useAuth.getState().accessToken ? getSocket() : null);
+  if (!s) return () => {};
+  s.on('comment:created', onCreated);
+  s.on('comment:deleted', onDeleted);
+  return () => {
+    s.off('comment:created', onCreated);
+    s.off('comment:deleted', onDeleted);
+  };
 }
 
 export function emitEditing(projectId: string, taskId: string) {

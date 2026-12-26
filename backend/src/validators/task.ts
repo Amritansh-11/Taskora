@@ -11,6 +11,7 @@ export const taskCreateSchema = z.object({
   priority: priorityEnum.optional(),
   assignees: z.array(objectId).max(20).optional(),
   dueDate: z.coerce.date().optional().nullable(),
+  sprintId: objectId.optional().nullable(),
 });
 
 export const taskUpdateSchema = z.object({
@@ -20,6 +21,7 @@ export const taskUpdateSchema = z.object({
   priority: priorityEnum.optional(),
   assignees: z.array(objectId).max(20).optional(),
   dueDate: z.coerce.date().nullable().optional(),
+  sprintId: objectId.nullable().optional(),
   /**
    * Optimistic concurrency: client passes the version it last saw. Server compares
    * before applying — if mismatched, returns 409 so the client can refetch.
@@ -36,6 +38,9 @@ export const taskListQuery = z.object({
   status: statusEnum.optional(),
   priority: priorityEnum.optional(),
   assignee: objectId.optional(),
+  sprintId: objectId.optional(),
+  dueFrom: z.coerce.date().optional(),
+  dueTo: z.coerce.date().optional(),
   search: z.string().trim().max(100).optional(),
   sort: z.enum(['createdAt', '-createdAt', 'updatedAt', '-updatedAt', 'priority', '-priority', 'dueDate', '-dueDate']).default('-updatedAt'),
   page: z.coerce.number().int().min(1).default(1),

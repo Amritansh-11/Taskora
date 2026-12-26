@@ -1,19 +1,16 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import {
   Calendar,
   Edit3,
-  Loader2,
-  MessageCircle,
   Paperclip,
-  Send,
   Trash2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
 import { useTasks } from '@/store/tasks';
-import type { ProjectMember, Task, UserRef } from '@/lib/types';
+import type { ProjectMember, UserRef } from '@/lib/types';
 import {
   Dialog,
   DialogContent,
@@ -23,10 +20,10 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { Textarea } from '@/components/ui/textarea';
 import { initials, cn } from '@/lib/utils';
 import { TaskDialog } from './task-dialog';
 import { TaskCallButton } from './call/task-call-button';
+import { TaskCommentsSection } from './task-comments-section';
 
 const STATUS_LABEL: Record<string, string> = {
   todo: 'To do',
@@ -63,20 +60,8 @@ export function TaskDetailsDialog({
 }) {
   const task = useTasks((s) => s.byProject[projectId]?.[taskId]);
   const remove = useTasks((s) => s.remove);
-  const upsert = useTasks((s) => s.upsert);
 
   const [editOpen, setEditOpen] = useState(false);
-  const [comment, setComment] = useState('');
-  const [savingComment, setSavingComment] = useState(false);
-  const [mentions, setMentions] = useState<string[]>([]);
-
-  const mentionOpen = comment.includes('@');
-
-  const selectedMentionNames = useMemo(() => {
-    return members
-      .filter((m) => mentions.includes(m.user._id))
-      .map((m) => m.user.name);
-  }, [members, mentions]);
 
   if (!task) return null;
 
@@ -91,34 +76,6 @@ export function TaskDetailsDialog({
       onClose();
     } catch (err) {
       toast.error((err as Error).message);
-    }
-  };
-
-  const addComment = async () => {
-    if (!comment.trim()) return;
-
-    setSavingComment(true);
-
-    try {
-      const updated = await api<Task>(
-        `/api/projects/${projectId}/tasks/${task._id}/comments`,
-        {
-          method: 'POST',
-          body: {
-            text: comment.trim(),
-            mentions,
-          },
-        },
-      );
-
-      upsert(projectId, updated);
-      setComment('');
-      setMentions([]);
-      toast.success('Comment added');
-    } catch (err) {
-      toast.error((err as Error).message);
-    } finally {
-      setSavingComment(false);
     }
   };
 
@@ -269,126 +226,13 @@ export function TaskDetailsDialog({
               )}
             </div>
 
-            <div className="border-t pt-5">
-              <div className="mb-4 flex items-center gap-2">
-                <MessageCircle className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-                <h4 className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
-                  Comments ({task.comments?.length ?? 0})
-                </h4>
-              </div>
-
-              <div className="space-y-3">
-                {task.comments && task.comments.length > 0 ? (
-                  task.comments.map((c) => {
-                    const authorName = isUserRef(c.author) ? c.author.name : 'User';
-                    const createdAt = c.createdAt
-                      ? new Date(c.createdAt).toLocaleString('en-IN', {
-                          day: '2-digit',
-                          month: 'short',
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })
-                      : '';
-
-                    return (
-                      <div key={c._id} className="rounded-md border bg-background p-3.5">
-                        <div className="mb-1.5 flex items-center justify-between gap-3">
-                          <div className="flex items-center gap-2">
-                            <Avatar className="h-6 w-6 border">
-                              <AvatarFallback className="bg-muted font-mono text-[9px] text-foreground">
-                                {initials(authorName)}
-                              </AvatarFallback>
-                            </Avatar>
-                            <p className="text-sm font-medium text-foreground">{authorName}</p>
-                          </div>
-                          <span className="font-mono text-[11px] text-muted-foreground">
-                            {createdAt}
-                          </span>
-                        </div>
-
-                        <p className="whitespace-pre-wrap break-words pl-8 text-sm leading-6 text-muted-foreground">
-                          {c.text}
-                        </p>
-                      </div>
-                    );
-                  })
-                ) : (
-                  <p className="rounded-md border border-dashed p-4 text-center text-sm text-muted-foreground">
-                    No comments yet.
-                  </p>
-                )}
-              </div>
-
-              <div className="mt-4 rounded-md border bg-muted/20 p-3">
-                <Textarea
-                  value={comment}
-                  onChange={(e) => setComment(e.target.value)}
-                  placeholder="Write a comment... type @ to mention members"
-                  rows={3}
-                  aria-label="Write a comment"
-                  className="resize-none rounded-md border border-input bg-background"
-                />
-
-                {selectedMentionNames.length > 0 && (
-                  <p className="mt-2 font-mono text-[11px] text-muted-foreground">
-                    Mentioning: {selectedMentionNames.join(', ')}
-                  </p>
-                )}
-
-                {mentionOpen && (
-                  <div className="mt-2 rounded-md border bg-background p-2">
-                    <p className="mb-2 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-                      Mention members
-                    </p>
-
-                    <div className="flex flex-wrap gap-1.5">
-                      {members.map((m) => {
-                        const selected = mentions.includes(m.user._id);
-
-                        return (
-                          <button
-                            key={m.user._id}
-                            type="button"
-                            onClick={() => {
-                              setMentions((prev) =>
-                                selected
-                                  ? prev.filter((id) => id !== m.user._id)
-                                  : [...prev, m.user._id],
-                              );
-
-                              if (!comment.includes(`@${m.user.name}`)) {
-                                setComment((prev) => `${prev} @${m.user.name}`);
-                              }
-                            }}
-                            className={cn(
-                              'rounded-full border px-2.5 py-0.5 font-mono text-[11px] transition-colors hover:bg-muted',
-                              selected && 'border-foreground bg-foreground text-background hover:bg-foreground/90',
-                            )}
-                          >
-                            @{m.user.name}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-
-                <div className="mt-3 flex justify-end">
-                  <Button
-                    disabled={!comment.trim() || savingComment}
-                    onClick={addComment}
-                    className="rounded-md font-mono text-xs"
-                  >
-                    {savingComment ? (
-                      <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <Send className="mr-1.5 h-3.5 w-3.5" />
-                    )}
-                    {savingComment ? 'Posting…' : 'Comment'}
-                  </Button>
-                </div>
-              </div>
-            </div>
+            <TaskCommentsSection
+              projectId={projectId}
+              taskId={task._id}
+              members={members}
+              canComment={canEdit}
+              isAdmin={canDelete}
+            />
           </div>
         </DialogContent>
       </Dialog>

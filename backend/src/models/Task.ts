@@ -32,6 +32,7 @@ export interface TaskDoc extends Document {
   priority: TaskPriority;
   assignees: Types.ObjectId[];
   dueDate?: Date;
+  sprintId?: Types.ObjectId | null;
   attachments: TaskAttachment[];
   comments: TaskComment[];
   createdBy: Types.ObjectId;
@@ -73,6 +74,7 @@ const taskSchema = new Schema<TaskDoc>(
     priority: { type: String, enum: ['low', 'medium', 'high', 'critical'], default: 'medium', index: true },
     assignees: { type: [{ type: Schema.Types.ObjectId, ref: 'User' }], default: [], index: true },
     dueDate: { type: Date, index: true },
+    sprintId: { type: Schema.Types.ObjectId, ref: 'Sprint', default: null, index: true },
     attachments: { type: [attachmentSchema], default: [] },
     comments: { type: [commentSchema], default: [] },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },

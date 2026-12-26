@@ -67,6 +67,7 @@ export const TaskSchema = z.object({
   priority: PrioritySchema,
   assignees: z.array(UserRefSchema.or(z.string())).default([]),
   dueDate: z.string().nullable().optional(),
+  sprintId: z.string().nullable().optional(),
   attachments: z.array(AttachmentSchema).default([]),
   comments: z.array(TaskCommentSchema).default([]),
   createdBy: UserRefSchema.or(z.string()),
@@ -133,4 +134,27 @@ export interface CallPresencePayload {
   taskId: string;
   count: number;
   userIds: string[];
+}
+
+export interface TaskCommentItem {
+  _id: string;
+  taskId: string;
+  projectId: string;
+  authorId: UserRef | string;
+  body: string;
+  parentId: string | null;
+  mentions: (UserRef | string)[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type SprintStatus = 'planned' | 'active' | 'completed';
+
+export interface Sprint {
+  _id: string;
+  projectId: string;
+  name: string;
+  startDate: string;
+  endDate: string;
+  status: SprintStatus;
 }

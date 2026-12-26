@@ -8,7 +8,7 @@ import { toast } from 'sonner';
 import { Loader2 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useTasks } from '@/store/tasks';
-import type { ProjectMember, Task, TaskStatus } from '@/lib/types';
+import type { ProjectMember, Sprint, Task, TaskStatus } from '@/lib/types';
 import {
   Dialog,
   DialogContent,
@@ -29,17 +29,20 @@ const schema = z.object({
   priority: z.enum(['low', 'medium', 'high', 'critical']),
   status: z.enum(['todo', 'in_progress', 'review', 'completed']),
   dueDate: z.string().optional(),
+  sprintId: z.string().optional(),
 });
 type Values = z.infer<typeof schema>;
 
 export function CreateTaskDialog({
   projectId,
   members,
+  sprints = [],
   defaultStatus = 'todo',
   children,
 }: {
   projectId: string;
   members: ProjectMember[];
+  sprints?: Sprint[];
   defaultStatus?: TaskStatus;
   children: React.ReactNode;
 }) {
@@ -60,6 +63,7 @@ export function CreateTaskDialog({
         status: data.status,
       };
       if (data.dueDate) payload.dueDate = new Date(data.dueDate).toISOString();
+      if (data.sprintId && data.sprintId !== 'none') payload.sprintId = data.sprintId;
       const task = await api<Task>(`/api/projects/${projectId}/tasks`, {
         method: 'POST',
         body: payload,
@@ -145,14 +149,37 @@ export function CreateTaskDialog({
               </Select>
             </div>
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="dueDate">Due date</Label>
-            <Input
-              id="dueDate"
-              type="date"
-              className="rounded-md border border-input bg-background"
-              {...register('dueDate')}
-            />
+          <div className={sprints.length > 0 ? 'grid grid-cols-2 gap-3' : undefined}>
+            <div className="space-y-1.5">
+              <Label htmlFor="dueDate">Due date</Label>
+              <Input
+                id="dueDate"
+                type="date"
+                className="rounded-md border border-input bg-background"
+                {...register('dueDate')}
+              />
+            </div>
+            {sprints.length > 0 && (
+              <div className="space-y-1.5">
+                <Label htmlFor="create-task-sprint">Sprint</Label>
+                <Select
+                  value={watch('sprintId') ?? 'none'}
+                  onValueChange={(v) => setValue('sprintId', v === 'none' ? undefined : v)}
+                >
+                  <SelectTrigger id="create-task-sprint" className="rounded-md border border-input bg-background">
+                    <SelectValue placeholder="No sprint" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">No sprint</SelectItem>
+                    {sprints.map((s) => (
+                      <SelectItem key={s._id} value={s._id}>
+                        {s.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
           </div>
           <DialogFooter>
             <Button type="submit" disabled={isSubmitting} className="rounded-md font-mono text-xs">

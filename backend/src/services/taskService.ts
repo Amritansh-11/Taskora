@@ -2,8 +2,9 @@ import { Types } from 'mongoose';
 import { Task, type TaskDoc } from '../models/Task';
 import { Notification } from '../models/Notification';
 import { Project } from '../models/Project';
+import { Sprint } from '../models/Sprint';
 import { logActivity } from './activityService';
-import { ConflictError, NotFoundError } from '../utils/errors';
+import { BadRequestError, ConflictError, NotFoundError } from '../utils/errors';
 import { memoryCache, cacheKey } from '../cache/memoryCache';
 
 const TASK_LIST_TTL = 15;
@@ -13,6 +14,9 @@ export interface ListOpts {
   status?: string;
   priority?: string;
   assignee?: string;
+  sprintId?: string;
+  dueFrom?: Date;
+  dueTo?: Date;
   search?: string;
   sort: string;
   page: number;
@@ -30,6 +34,9 @@ export async function listTasks(opts: ListOpts) {
     opts.status ?? '',
     opts.priority ?? '',
     opts.assignee ?? '',
+    opts.sprintId ?? '',
+    opts.dueFrom ? opts.dueFrom.toISOString() : '',
+    opts.dueTo ? opts.dueTo.toISOString() : '',
     opts.search ?? '',
     opts.sort,
     opts.page,
@@ -42,6 +49,13 @@ export async function listTasks(opts: ListOpts) {
   if (opts.status) filter.status = opts.status;
   if (opts.priority) filter.priority = opts.priority;
   if (opts.assignee) filter.assignees = new Types.ObjectId(opts.assignee);
+  if (opts.sprintId) filter.sprintId = new Types.ObjectId(opts.sprintId);
+  if (opts.dueFrom || opts.dueTo) {
+    const dueRange: Record<string, Date> = {};
+    if (opts.dueFrom) dueRange.$gte = opts.dueFrom;
+    if (opts.dueTo) dueRange.$lte = opts.dueTo;
+    filter.dueDate = dueRange;
+  }
   if (opts.search) {
  
     filter.$or = [
@@ -85,6 +99,10 @@ export async function getTask(projectId: string, taskId: string) {
 }
 
 export async function createTask(projectId: string, actorId: string, input: Partial<TaskDoc>): Promise<TaskDoc> {
+  if (input.sprintId) {
+    const sprintExists = await Sprint.exists({ _id: input.sprintId, projectId });
+    if (!sprintExists) throw new BadRequestError('Sprint does not belong to this project');
+  }
   const task = await Task.create({
     project: new Types.ObjectId(projectId),
     title: input.title!,
@@ -93,6 +111,7 @@ export async function createTask(projectId: string, actorId: string, input: Part
     priority: input.priority ?? 'medium',
     assignees: input.assignees ?? [],
     dueDate: input.dueDate,
+    sprintId: input.sprintId ? new Types.ObjectId(String(input.sprintId)) : null,
     createdBy: new Types.ObjectId(actorId),
     updatedBy: new Types.ObjectId(actorId),
     version: 0,
@@ -116,12 +135,18 @@ export interface UpdateInput {
   priority?: TaskDoc['priority'];
   assignees?: string[];
   dueDate?: Date | null;
+  sprintId?: string | null;
   expectedVersion?: number;
 }
 
 export async function updateTask(projectId: string, taskId: string, actorId: string, input: UpdateInput): Promise<TaskDoc> {
   const filter: Record<string, unknown> = { _id: taskId, project: projectId };
   if (typeof input.expectedVersion === 'number') filter.version = input.expectedVersion;
+
+  if (input.sprintId) {
+    const sprintExists = await Sprint.exists({ _id: input.sprintId, projectId });
+    if (!sprintExists) throw new BadRequestError('Sprint does not belong to this project');
+  }
 
   const $set: Record<string, unknown> = { updatedBy: new Types.ObjectId(actorId) };
   if (input.title !== undefined) $set.title = input.title;
@@ -130,6 +155,7 @@ export async function updateTask(projectId: string, taskId: string, actorId: str
   if (input.priority !== undefined) $set.priority = input.priority;
   if (input.assignees !== undefined) $set.assignees = input.assignees.map((id) => new Types.ObjectId(id));
   if (input.dueDate !== undefined) $set.dueDate = input.dueDate;
+  if (input.sprintId !== undefined) $set.sprintId = input.sprintId ? new Types.ObjectId(input.sprintId) : null;
 
   const updated = await Task.findOneAndUpdate(
     filter,

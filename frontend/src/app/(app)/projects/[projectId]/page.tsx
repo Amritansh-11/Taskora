@@ -2,18 +2,25 @@
 
 import { use, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { ArrowLeft, PenTool, Plus, Settings2, ShieldAlert } from 'lucide-react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { ArrowLeft, Paperclip, PenTool, Plus, Settings2, ShieldAlert } from 'lucide-react';
+import { toast } from 'sonner';
 import { api, apiRaw } from '@/lib/api';
 import { joinProject, leaveProject } from '@/lib/socket';
 import { useTasks } from '@/store/tasks';
 import { useAuth } from '@/store/auth';
-import type { Project, Task, Role } from '@/lib/types';
+import type { Project, Task, Role, Sprint } from '@/lib/types';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { KanbanBoard } from '@/components/kanban-board';
 import { TaskFilters, type TaskFilterState } from '@/components/task-filters';
 import { ProjectMembersPanel } from '@/components/project-members-panel';
+import { ProjectActivityPanel } from '@/components/project-activity-panel';
+import { ProjectCalendar } from '@/components/project-calendar';
 import { CreateTaskDialog } from '@/components/create-task-dialog';
 import { EditProjectDialog } from '@/components/edit-project-dialog';
 import { ArchiveProjectDialog } from '@/components/archive-project-dialog';
@@ -25,12 +32,33 @@ const EMPTY_TASK_MAP: Record<string, Task> = {};
 const EMPTY_PRESENCE: Record<string, Set<string>> = {};
 
 type DialogType = 'edit' | 'archive' | 'transfer' | 'delete' | null;
+type ProjectTab = 'kanban' | 'calendar' | 'members' | 'activity' | 'files';
+
+const PROJECT_TABS: { id: ProjectTab; label: string }[] = [
+  { id: 'kanban', label: 'Kanban' },
+  { id: 'calendar', label: 'Calendar' },
+  { id: 'members', label: 'Members' },
+  { id: 'activity', label: 'Activity' },
+  { id: 'files', label: 'Files' },
+];
 
 export default function ProjectPage({ params }: { params: Promise<{ projectId: string }> }) {
   const { projectId } = use(params);
   const router = useRouter();
+  const searchParams = useSearchParams();
 
   const [project, setProject] = useState<Project | null>(null);
+  const [sprints, setSprints] = useState<Sprint[]>([]);
+  const [sprintFilter, setSprintFilter] = useState<string>('all');
+  const [activeTab, setActiveTab] = useState<ProjectTab>(() => {
+    const q = searchParams.get('tab');
+    return q === 'calendar' || q === 'members' || q === 'activity' || q === 'files' ? q : 'kanban';
+  });
+  const [sprintDialogOpen, setSprintDialogOpen] = useState(false);
+  const [sprintName, setSprintName] = useState('');
+  const [sprintStart, setSprintStart] = useState('');
+  const [sprintEnd, setSprintEnd] = useState('');
+  const [savingSprint, setSavingSprint] = useState(false);
   const [tasksLoaded, setTasksLoaded] = useState(false);
   const [activeDialog, setActiveDialog] = useState<DialogType>(null);
   const [filters, setFilters] = useState<TaskFilterState>({
@@ -63,12 +91,32 @@ export default function ProjectPage({ params }: { params: Promise<{ projectId: s
   }, [projectId]);
 
   useEffect(() => {
+    const q = searchParams.get('tab');
+    if (q === 'kanban' || q === 'calendar' || q === 'members' || q === 'activity' || q === 'files') {
+      setActiveTab(q);
+    }
+  }, [searchParams]);
+
+  useEffect(() => {
+    let alive = true;
+    apiRaw<Sprint[]>(`/api/projects/${projectId}/sprints`)
+      .then((res) => {
+        if (alive) setSprints(res.data);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [projectId]);
+
+  useEffect(() => {
     let alive = true;
     (async () => {
       const qs = new URLSearchParams();
       if (filters.search) qs.set('search', filters.search);
       if (filters.status !== 'all') qs.set('status', filters.status);
       if (filters.priority !== 'all') qs.set('priority', filters.priority);
+      if (sprintFilter !== 'all') qs.set('sprintId', sprintFilter);
       qs.set('sort', filters.sort);
       qs.set('limit', '100');
       const res = await apiRaw<Task[]>(`/api/projects/${projectId}/tasks?${qs.toString()}`);
@@ -80,7 +128,7 @@ export default function ProjectPage({ params }: { params: Promise<{ projectId: s
     return () => {
       alive = false;
     };
-  }, [projectId, filters, setMany]);
+  }, [projectId, filters, sprintFilter, setMany]);
 
   const onlineUsers = useMemo(() => {
     if (!project) return [];
@@ -262,7 +310,12 @@ export default function ProjectPage({ params }: { params: Promise<{ projectId: s
                 </Button>
 
                 {canEdit && (
-                  <CreateTaskDialog projectId={projectId} members={project.members} defaultStatus="todo">
+                  <CreateTaskDialog
+                    projectId={projectId}
+                    members={project.members}
+                    sprints={sprints}
+                    defaultStatus="todo"
+                  >
                     <Button
                       size="sm"
                       className="rounded-md font-mono text-xs tracking-wide transition-transform active:scale-[0.98]"
@@ -277,6 +330,194 @@ export default function ProjectPage({ params }: { params: Promise<{ projectId: s
           </div>
         </section>
 
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div
+            role="tablist"
+            aria-label="Project workspace views"
+            className="inline-flex flex-wrap rounded-md border bg-muted/50 p-1"
+          >
+            {PROJECT_TABS.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === t.id}
+                onClick={() => setActiveTab(t.id)}
+                className={cn(
+                  'rounded px-3.5 py-1.5 font-mono text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  activeTab === t.id
+                    ? 'bg-card font-medium text-foreground shadow-sm'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          {(activeTab === 'kanban' || activeTab === 'calendar') && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Select value={sprintFilter} onValueChange={setSprintFilter}>
+                <SelectTrigger
+                  aria-label="Filter by sprint"
+                  className="h-8 w-44 rounded-md border border-input bg-card font-mono text-xs"
+                >
+                  <SelectValue placeholder="All sprints" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All sprints</SelectItem>
+                  {sprints.map((s) => (
+                    <SelectItem key={s._id} value={s._id}>
+                      {s.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
+              {canEdit && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setSprintDialogOpen(true)}
+                  className="h-8 rounded-md font-mono text-xs"
+                >
+                  <Plus className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+                  Sprint
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
+
+        <Dialog open={sprintDialogOpen} onOpenChange={setSprintDialogOpen}>
+          <DialogContent className="sm:max-w-[420px]">
+            <DialogHeader>
+              <DialogTitle className="font-serif text-2xl font-normal tracking-tight">
+                Create sprint
+              </DialogTitle>
+            </DialogHeader>
+            <form
+              className="space-y-4"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!sprintName.trim() || !sprintStart || !sprintEnd) return;
+                setSavingSprint(true);
+                try {
+                  const createdSprint = await api<Sprint>(`/api/projects/${projectId}/sprints`, {
+                    method: 'POST',
+                    body: {
+                      name: sprintName.trim(),
+                      startDate: new Date(sprintStart).toISOString(),
+                      endDate: new Date(sprintEnd).toISOString(),
+                      status: 'planned',
+                    },
+                  });
+                  setSprints((prev) => [...prev, createdSprint]);
+                  setSprintName('');
+                  setSprintStart('');
+                  setSprintEnd('');
+                  setSprintDialogOpen(false);
+                  toast.success('Sprint created');
+                } catch (err) {
+                  toast.error((err as Error).message);
+                } finally {
+                  setSavingSprint(false);
+                }
+              }}
+            >
+              <div className="space-y-1.5">
+                <Label htmlFor="sprint-name">Name</Label>
+                <Input
+                  id="sprint-name"
+                  required
+                  placeholder="Sprint 1"
+                  value={sprintName}
+                  onChange={(e) => setSprintName(e.target.value)}
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="sprint-start">Start date</Label>
+                  <Input
+                    id="sprint-start"
+                    type="date"
+                    required
+                    value={sprintStart}
+                    onChange={(e) => setSprintStart(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="sprint-end">End date</Label>
+                  <Input
+                    id="sprint-end"
+                    type="date"
+                    required
+                    value={sprintEnd}
+                    onChange={(e) => setSprintEnd(e.target.value)}
+                  />
+                </div>
+              </div>
+              <DialogFooter>
+                <Button type="submit" disabled={savingSprint} className="rounded-md font-mono text-xs">
+                  {savingSprint ? 'Creating…' : 'Create sprint'}
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
+
+        {activeTab === 'calendar' ? (
+          <ProjectCalendar
+            projectId={projectId}
+            sprintId={sprintFilter}
+            members={project.members}
+            canEdit={canEdit}
+            canDelete={canManage}
+          />
+        ) : activeTab === 'members' ? (
+          <ProjectMembersPanel project={project} canManage={canManage} onUpdated={setProject} />
+        ) : activeTab === 'activity' ? (
+          <ProjectActivityPanel projectId={projectId} />
+        ) : activeTab === 'files' ? (
+          <div className="rounded-lg border bg-card p-5 shadow-sm">
+            <h2 className="mb-3 text-sm font-semibold tracking-tight text-foreground">
+              Project files
+            </h2>
+            {tasks.flatMap((t) =>
+              t.attachments.map((a) => ({ ...a, taskTitle: t.title })),
+            ).length === 0 ? (
+              <p className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">
+                No files attached to tasks yet.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {tasks.flatMap((t) =>
+                  t.attachments.map((a) => (
+                    <a
+                      key={`${t._id}-${a.fileId}`}
+                      href={`${process.env.NEXT_PUBLIC_API_URL}/api/projects/${projectId}/files/${a.fileId}/download`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex items-center justify-between gap-3 rounded-md border px-3.5 py-2.5 text-sm transition-colors hover:bg-muted/50"
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <Paperclip className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                        <span className="truncate font-medium text-foreground">{a.filename}</span>
+                        <span className="truncate font-mono text-[11px] text-muted-foreground">
+                          ({t.title})
+                        </span>
+                      </span>
+                      <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
+                        {(a.size / 1024).toFixed(1)} KB
+                      </span>
+                    </a>
+                  )),
+                )}
+              </div>
+            )}
+          </div>
+        ) : (
         <div className="grid gap-6 xl:grid-cols-[1fr_320px]">
           <div className="min-w-0 space-y-4">
             <TaskFilters value={filters} onChange={setFilters} />
@@ -401,6 +642,7 @@ export default function ProjectPage({ params }: { params: Promise<{ projectId: s
             )}
           </aside>
         </div>
+        )}
       </div>
     </>
   );
