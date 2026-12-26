@@ -5,7 +5,8 @@ export type NotificationKind =
   | 'task.status_changed'
   | 'task.mentioned'
   | 'project.invited'
-  | 'project.member_added';
+  | 'project.member_added'
+  | 'call_started';
 
 export interface NotificationDoc extends Document {
   _id: Types.ObjectId;

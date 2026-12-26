@@ -1,9 +1,9 @@
 'use client';
 
-import { Bell } from 'lucide-react';
+import { Bell, Video } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { formatDistanceToNow } from 'date-fns';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { api, apiRaw } from '@/lib/api';
 import { useNotifications } from '@/store/notifications';
 import { useAuth } from '@/store/auth';
@@ -26,6 +26,7 @@ export function NotificationsBell() {
   const hydrated = useAuth((s) => s.hydrated);
   const user = useAuth((s) => s.user);
   const pathname = usePathname();
+  const router = useRouter();
 
   const [activity, setActivity] = useState<Activity[]>([]);
   const [activityCount, setActivityCount] = useState(0);
@@ -129,16 +130,25 @@ export function NotificationsBell() {
             ) : (
               activity.map((a, i) => {
                 const actorName = typeof a.actor === 'string' ? 'Someone' : a.actor.name;
+                const callTaskId = a.action === 'call_started' ? a.target?.id : undefined;
                 return (
                   <DropdownMenuItem
                     key={a._id}
-                    className={`flex cursor-default flex-col items-start gap-0.5 rounded-none px-4 py-3 focus:bg-muted/60 ${
-                      i !== 0 ? 'border-t border-border/60' : ''
-                    }`}
+                    onClick={
+                      callTaskId
+                        ? () => router.push(`/projects/${a.project}?task=${encodeURIComponent(callTaskId)}`)
+                        : undefined
+                    }
+                    className={`flex flex-col items-start gap-0.5 rounded-none px-4 py-3 focus:bg-muted/60 ${
+                      callTaskId ? 'cursor-pointer' : 'cursor-default'
+                    } ${i !== 0 ? 'border-t border-border/60' : ''}`}
                   >
-                    <span className="text-xs leading-snug text-foreground">
-                      <span className="font-medium">{actorName}</span>{' '}
-                      <span className="text-muted-foreground">{ACTION_LABEL[a.action] ?? a.action}</span>
+                    <span className="flex items-center gap-1.5 text-xs leading-snug text-foreground">
+                      {callTaskId && <Video className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+                      <span>
+                        <span className="font-medium">{actorName}</span>{' '}
+                        <span className="text-muted-foreground">{ACTION_LABEL[a.action] ?? a.action}</span>
+                      </span>
                     </span>
                     <span className="font-mono text-[10px] text-muted-foreground/80">
                       {formatDistanceToNow(new Date(a.createdAt), { addSuffix: true })}
@@ -156,19 +166,35 @@ export function NotificationsBell() {
                 <p className="mt-1 text-[11px] text-muted-foreground/75">No notifications yet.</p>
               </div>
             ) : (
-              items.slice(0, 15).map((n, i) => (
-                <DropdownMenuItem
-                  key={n._id}
-                  className={`flex cursor-default flex-col items-start gap-0.5 rounded-none px-4 py-3 focus:bg-muted/60 ${
-                    i !== 0 ? 'border-t border-border/60' : ''
-                  }`}
-                >
-                  <span className="text-xs leading-snug text-foreground">{n.message}</span>
-                  <span className="font-mono text-[10px] text-muted-foreground/80">
-                    {formatDistanceToNow(new Date(n.createdAt), { addSuffix: true })}
-                  </span>
-                </DropdownMenuItem>
-              ))
+              items.slice(0, 15).map((n, i) => {
+                const isCallNotification = n.kind === 'call_started' && Boolean(n.project && n.task);
+                return (
+                  <DropdownMenuItem
+                    key={n._id}
+                    onClick={
+                      isCallNotification
+                        ? () =>
+                            router.push(
+                              `/projects/${n.project}?task=${encodeURIComponent(n.task!)}`,
+                            )
+                        : undefined
+                    }
+                    className={`flex flex-col items-start gap-0.5 rounded-none px-4 py-3 focus:bg-muted/60 ${
+                      isCallNotification ? 'cursor-pointer' : 'cursor-default'
+                    } ${i !== 0 ? 'border-t border-border/60' : ''}`}
+                  >
+                    <span className="flex items-start gap-1.5 text-xs leading-snug text-foreground">
+                      {isCallNotification && (
+                        <Video className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      )}
+                      <span>{n.message}</span>
+                    </span>
+                    <span className="font-mono text-[10px] text-muted-foreground/80">
+                      {formatDistanceToNow(new Date(n.createdAt), { addSuffix: true })}
+                    </span>
+                  </DropdownMenuItem>
+                );
+              })
             )}
           </div>
         )}

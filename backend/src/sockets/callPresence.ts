@@ -2,7 +2,13 @@ import { Types } from 'mongoose';
 import type { Server, Socket } from 'socket.io';
 import { Project } from '../models/Project';
 import { Task } from '../models/Task';
+import { User } from '../models/User';
+import { Notification } from '../models/Notification';
+import { logActivity } from '../services/activityService';
+import { emitToUser } from './emit';
 import { logger } from '../config/logger';
+
+const CALL_NOTIFY_COOLDOWN_MS = 5 * 60 * 1000;
 
 export interface CallPresencePayload {
   taskId: string;
@@ -16,6 +22,58 @@ const tasksInCall = new Map<string, Map<string, Set<string>>>();
 const taskProjectMap = new Map<string, string>();
 // socketId -> Set<taskId>
 const socketTasks = new Map<string, Set<string>>();
+// taskId -> timestamp (ms) of last call_started notification
+const lastCallStartedAt = new Map<string, number>();
+
+async function notifyProjectMembersCallStarted(
+  taskId: string,
+  taskTitle: string,
+  project: { _id: Types.ObjectId; owner: Types.ObjectId; members: { user: Types.ObjectId }[] },
+  starterId: string,
+) {
+  try {
+    const now = Date.now();
+    const lastSent = lastCallStartedAt.get(taskId) ?? 0;
+    if (now - lastSent < CALL_NOTIFY_COOLDOWN_MS) return;
+    lastCallStartedAt.set(taskId, now);
+
+    const starter = await User.findById(starterId).select('name').lean();
+    const starterName = starter?.name || 'Someone';
+    const message = `${starterName} started a video call on ${taskTitle}`;
+
+    const recipientIds = new Set<string>();
+    recipientIds.add(String(project.owner));
+    for (const m of project.members) {
+      recipientIds.add(String(m.user));
+    }
+    recipientIds.delete(starterId);
+
+    if (recipientIds.size > 0) {
+      const docs = Array.from(recipientIds).map((recipientId) => ({
+        user: new Types.ObjectId(recipientId),
+        kind: 'call_started' as const,
+        project: project._id,
+        task: new Types.ObjectId(taskId),
+        actor: new Types.ObjectId(starterId),
+        message,
+      }));
+      const created = await Notification.insertMany(docs);
+      for (const doc of created) {
+        emitToUser(String(doc.user), 'notification', doc.toJSON());
+      }
+    }
+
+    await logActivity({
+      project: project._id,
+      actor: starterId,
+      action: 'call_started',
+      target: { kind: 'task', id: taskId },
+      metadata: { taskTitle },
+    });
+  } catch (err) {
+    logger.error({ err, taskId }, 'Failed to emit call_started notifications');
+  }
+}
 
 function getSnapshotEntry(taskId: string): CallPresencePayload {
   const usersMap = tasksInCall.get(taskId);
@@ -89,11 +147,11 @@ export function registerCallPresenceHandlers(
         return ack?.(false);
       }
 
-      const task = await Task.findById(taskId).select('project').lean();
+      const task = await Task.findById(taskId).select('project title').lean();
       if (!task) return ack?.(false);
 
       const projectId = String(task.project);
-      const project = await Project.findById(projectId).select('owner members').lean();
+      const project = await Project.findById(projectId).select('_id owner members').lean();
       if (!project) return ack?.(false);
 
       const allowed =
@@ -126,6 +184,10 @@ export function registerCallPresenceHandlers(
 
       if (!wasInCall) {
         broadcastTaskPresence(io, projectId, taskId);
+      }
+
+      if (!wasInCall && usersMap.size === 1) {
+        await notifyProjectMembersCallStarted(taskId, task.title, project, userId);
       }
 
       ack?.(true);

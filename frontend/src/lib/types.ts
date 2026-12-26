@@ -88,6 +88,14 @@ export const ActivitySchema = z.object({
 });
 export type Activity = z.infer<typeof ActivitySchema>;
 
+export type NotificationKind =
+  | 'task.assigned'
+  | 'task.status_changed'
+  | 'task.mentioned'
+  | 'project.invited'
+  | 'project.member_added'
+  | 'call_started';
+
 export const NotificationSchema = z.object({
   _id: z.string(),
   kind: z.string(),

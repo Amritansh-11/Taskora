@@ -2,6 +2,7 @@ import './setup';
 import request from 'supertest';
 import { Types } from 'mongoose';
 import { TokenVerifier } from 'livekit-server-sdk';
+import { Notification } from '../src/models/Notification';
 
 const TEST_LIVEKIT_URL = 'wss://test-taskora.livekit.cloud';
 const TEST_LIVEKIT_API_KEY = 'devkey_test_123456';
@@ -16,6 +17,10 @@ process.env.LIVEKIT_API_SECRET = TEST_LIVEKIT_API_SECRET;
 const { createApp } = require('../src/app') as typeof import('../src/app');
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { env } = require('../src/config/env') as typeof import('../src/config/env');
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { registerCallPresenceHandlers, cleanupSocketCallPresence } = require('../src/sockets/callPresence') as typeof import('../src/sockets/callPresence');
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const emitModule = require('../src/sockets/emit') as typeof import('../src/sockets/emit');
 
 const app = createApp();
 
@@ -135,5 +140,164 @@ describe('POST /api/tasks/:taskId/call/token', () => {
     });
     const startSec = claims.nbf ?? claims.iat;
     expect(claims.exp && startSec ? claims.exp - startSec : 0).toBe(3600);
+  });
+});
+
+function createMockSocket(id: string, userId: string) {
+  const handlers: Record<string, (...args: any[]) => any> = {};
+  return {
+    id,
+    data: { userId },
+    on(event: string, fn: (...args: any[]) => any) {
+      handlers[event] = fn;
+      return this;
+    },
+    emit: jest.fn(),
+    async trigger(event: string, ...args: any[]) {
+      return handlers[event]?.(...args);
+    },
+  };
+}
+
+describe('Call started notifications via Socket.IO presence', () => {
+  it('notifies other project members once on 0->1 join, skips starter and non-members, and throttles 5 min', async () => {
+    const ownerRes = await request(app).post('/api/auth/register').send({
+      name: 'Alice Owner',
+      email: 'alice-notify@example.com',
+      password: 'Password1',
+    });
+    const ownerToken = ownerRes.body.data.accessToken as string;
+    const ownerId = (ownerRes.body.data.user.id || ownerRes.body.data.user._id) as string;
+
+    const memberRes = await request(app).post('/api/auth/register').send({
+      name: 'Carol Member',
+      email: 'carol-notify@example.com',
+      password: 'Password1',
+    });
+    const memberToken = memberRes.body.data.accessToken as string;
+    const memberId = (memberRes.body.data.user.id || memberRes.body.data.user._id) as string;
+
+    const outsiderRes = await request(app).post('/api/auth/register').send({
+      name: 'Eve Outsider',
+      email: 'eve-notify@example.com',
+      password: 'Password1',
+    });
+    const outsiderId = (outsiderRes.body.data.user.id || outsiderRes.body.data.user._id) as string;
+
+    const projRes = await request(app)
+      .post('/api/projects')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({ name: 'Call Notify Project' });
+    const projectId = (projRes.body.data._id || projRes.body.data.id) as string;
+
+    // Add Carol as member via invitation flow
+    const sendSpy = jest.spyOn(require('../src/services/email'), 'getEmail').mockReturnValue({
+      name: 'mock',
+      send: jest.fn().mockResolvedValue(undefined),
+    });
+    let inviteUrl = '';
+    sendSpy.mockReturnValueOnce({
+      name: 'mock',
+      send: jest.fn(async ({ html }: { html: string }) => {
+        inviteUrl = html;
+      }),
+    });
+
+    await request(app)
+      .post(`/api/projects/${projectId}/invites`)
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({ email: 'carol-notify@example.com', role: 'member' })
+      .expect(201);
+
+    const tokenMatch = inviteUrl.match(/token=([^"&]+)/);
+    await request(app)
+      .post('/api/projects/accept-invite')
+      .set('Authorization', `Bearer ${memberToken}`)
+      .send({ token: decodeURIComponent(tokenMatch![1]) })
+      .expect(200);
+    sendSpy.mockRestore();
+
+    const taskRes = await request(app)
+      .post(`/api/projects/${projectId}/tasks`)
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({ title: 'Sprint sync call' })
+      .expect(201);
+    const taskId = (taskRes.body.data._id || taskRes.body.data.id) as string;
+
+    const emitToRoomMock = jest.fn();
+    const mockIo = { to: jest.fn(() => ({ emit: emitToRoomMock })) } as any;
+    const emitToUserSpy = jest.spyOn(emitModule, 'emitToUser').mockImplementation(() => undefined);
+
+    try {
+      // Non-member cannot join call presence or trigger notifications
+      const outsiderSock = createMockSocket('sock-outsider', outsiderId);
+      registerCallPresenceHandlers(mockIo, outsiderSock as any);
+      const outsiderAck = jest.fn();
+      await outsiderSock.trigger('call:join', { taskId }, outsiderAck);
+      expect(outsiderAck).toHaveBeenCalledWith(false);
+      expect(await Notification.countDocuments({ task: taskId })).toBe(0);
+
+      // Starter (owner) joins first (0 -> 1): Carol notified, Alice & Eve not notified
+      const ownerSock = createMockSocket('sock-owner', ownerId);
+      registerCallPresenceHandlers(mockIo, ownerSock as any);
+      const ownerAck = jest.fn();
+      await ownerSock.trigger('call:join', { taskId }, ownerAck);
+      expect(ownerAck).toHaveBeenCalledWith(true);
+
+      const starterNotifs = await Notification.find({ user: ownerId, kind: 'call_started' });
+      const memberNotifs = await Notification.find({ user: memberId, kind: 'call_started' });
+      const outsiderNotifs = await Notification.find({ user: outsiderId, kind: 'call_started' });
+      expect(starterNotifs).toHaveLength(0);
+      expect(outsiderNotifs).toHaveLength(0);
+      expect(memberNotifs).toHaveLength(1);
+      expect(memberNotifs[0]!.message).toBe('Alice Owner started a video call on Sprint sync call');
+      expect(String(memberNotifs[0]!.project)).toBe(projectId);
+      expect(String(memberNotifs[0]!.task)).toBe(taskId);
+      expect(emitToUserSpy).toHaveBeenCalledWith(
+        memberId,
+        'notification',
+        expect.objectContaining({
+          kind: 'call_started',
+          message: 'Alice Owner started a video call on Sprint sync call',
+        }),
+      );
+      expect(emitToUserSpy).not.toHaveBeenCalledWith(ownerId, 'notification', expect.anything());
+
+      // Second member (Carol) joins running call -> no new notification
+      emitToUserSpy.mockClear();
+      const memberSock = createMockSocket('sock-member', memberId);
+      registerCallPresenceHandlers(mockIo, memberSock as any);
+      const memberAck = jest.fn();
+      await memberSock.trigger('call:join', { taskId }, memberAck);
+      expect(memberAck).toHaveBeenCalledWith(true);
+      expect(await Notification.countDocuments({ task: taskId, kind: 'call_started' })).toBe(1);
+      expect(emitToUserSpy).not.toHaveBeenCalled();
+
+      // Everyone leaves, then owner restarts within 5 minutes -> throttled (no new notification)
+      cleanupSocketCallPresence(mockIo, ownerSock as any);
+      cleanupSocketCallPresence(mockIo, memberSock as any);
+
+      const ownerSock2 = createMockSocket('sock-owner-2', ownerId);
+      registerCallPresenceHandlers(mockIo, ownerSock2 as any);
+      await ownerSock2.trigger('call:join', { taskId }, jest.fn());
+      expect(await Notification.countDocuments({ task: taskId, kind: 'call_started' })).toBe(1);
+      expect(emitToUserSpy).not.toHaveBeenCalled();
+
+      // Advance time past 5 minutes -> new call start sends a fresh notification
+      cleanupSocketCallPresence(mockIo, ownerSock2 as any);
+      const futureSpy = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 5 * 60 * 1000 + 1000);
+      try {
+        const ownerSock3 = createMockSocket('sock-owner-3', ownerId);
+        registerCallPresenceHandlers(mockIo, ownerSock3 as any);
+        await ownerSock3.trigger('call:join', { taskId }, jest.fn());
+        expect(await Notification.countDocuments({ task: taskId, kind: 'call_started' })).toBe(2);
+        expect(emitToUserSpy).toHaveBeenCalledTimes(1);
+        cleanupSocketCallPresence(mockIo, ownerSock3 as any);
+      } finally {
+        futureSpy.mockRestore();
+      }
+    } finally {
+      emitToUserSpy.mockRestore();
+    }
   });
 });

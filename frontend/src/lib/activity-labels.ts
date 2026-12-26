@@ -8,6 +8,7 @@ export const ACTION_LABEL: Record<string, string> = {
   'project.invite_sent':         'invited someone',
   'project.invite_accepted':     'joined the project',
   'project.invite_declined':     'declined an invitation',
+  'call_started':                'started a video call',
   'task.created':                'created a task',
   'task.updated':                'updated a task',
   'task.deleted':                'deleted a task',

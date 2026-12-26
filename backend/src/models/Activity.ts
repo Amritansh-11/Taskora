@@ -10,6 +10,7 @@ export type ActivityAction =
   | 'project.invite_sent'
   | 'project.invite_accepted'
   | 'project.invite_declined'
+  | 'call_started'
   | 'task.created'
   | 'task.updated'
   | 'task.deleted'

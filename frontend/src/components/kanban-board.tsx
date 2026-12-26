@@ -1,6 +1,7 @@
 'use client';
 
-import { memo, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { Calendar, MessageCircle, Paperclip, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
@@ -41,7 +42,15 @@ export function KanbanBoard({
   canDelete: boolean;
 }) {
   const upsert = useTasks((s) => s.upsert);
+  const searchParams = useSearchParams();
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const taskFromQuery = searchParams.get('task');
+    if (taskFromQuery) {
+      setSelectedTaskId(taskFromQuery);
+    }
+  }, [searchParams]);
 
   const grouped = useMemo(() => {
     const m: Record<TaskStatus, Task[]> = { todo: [], in_progress: [], review: [], completed: [] };
