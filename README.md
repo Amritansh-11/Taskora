@@ -246,3 +246,4 @@ Potential improvements for future releases:
 **Built with TypeScript, Next.js, Express, MongoDB, and Socket.io.**
 
 Illustrations: Open Peeps by Pablo Stanley (CC0)
+Whiteboard powered by Excalidraw (MIT)

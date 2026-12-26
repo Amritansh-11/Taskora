@@ -11,6 +11,7 @@ import {
   registerCallPresenceHandlers,
   sendProjectCallPresenceSnapshot,
 } from './callPresence';
+import { cleanupWhiteboardSocket, registerWhiteboardHandlers } from './whiteboard';
 
 interface SocketData {
   userId: string;
@@ -107,9 +108,11 @@ export function initSocket(httpServer: HttpServer) {
     });
 
     registerCallPresenceHandlers(io, socket);
+    registerWhiteboardHandlers(io, socket);
 
     socket.on('disconnect', () => {
       cleanupSocketCallPresence(io, socket);
+      cleanupWhiteboardSocket(io, socket);
       // If the user disconnects mid-edit, broadcast a "stop editing" so other clients clear UI.
       const editing = socket.data.editing;
       if (editing) {

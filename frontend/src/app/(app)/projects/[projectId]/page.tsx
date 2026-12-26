@@ -3,7 +3,7 @@
 import { use, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, Plus, Settings2, ShieldAlert } from 'lucide-react';
+import { ArrowLeft, PenTool, Plus, Settings2, ShieldAlert } from 'lucide-react';
 import { api, apiRaw } from '@/lib/api';
 import { joinProject, leaveProject } from '@/lib/socket';
 import { useTasks } from '@/store/tasks';
@@ -248,17 +248,31 @@ export default function ProjectPage({ params }: { params: Promise<{ projectId: s
                 </span>
               </div>
 
-              {canEdit && (
-                <CreateTaskDialog projectId={projectId} members={project.members} defaultStatus="todo">
-                  <Button
-                    size="sm"
-                    className="rounded-md font-mono text-xs tracking-wide transition-transform active:scale-[0.98]"
-                  >
-                    <Plus className="mr-1.5 h-3.5 w-3.5" />
-                    New task
-                  </Button>
-                </CreateTaskDialog>
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  asChild
+                  className="rounded-md font-mono text-xs tracking-wide transition-transform active:scale-[0.98]"
+                >
+                  <Link href={`/projects/${projectId}/whiteboard`}>
+                    <PenTool className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                    Whiteboard
+                  </Link>
+                </Button>
+
+                {canEdit && (
+                  <CreateTaskDialog projectId={projectId} members={project.members} defaultStatus="todo">
+                    <Button
+                      size="sm"
+                      className="rounded-md font-mono text-xs tracking-wide transition-transform active:scale-[0.98]"
+                    >
+                      <Plus className="mr-1.5 h-3.5 w-3.5" />
+                      New task
+                    </Button>
+                  </CreateTaskDialog>
+                )}
+              </div>
             </div>
           </div>
         </section>

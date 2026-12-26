@@ -4,6 +4,7 @@ import server from './app';
 import { env } from './config/env';
 import { logger } from './config/logger';
 import { getEmail } from './services/email';
+import { flushAllWhiteboards } from './services/whiteboardService';
 
 getEmail();
 
@@ -16,7 +17,9 @@ server.listen(env.PORT, () => {
 
 const shutdown = (signal: string) => {
   logger.info({ signal }, 'Shutting down');
-  server.close(() => process.exit(0));
+  void flushAllWhiteboards().finally(() => {
+    server.close(() => process.exit(0));
+  });
   setTimeout(() => process.exit(1), 10_000).unref();
 };
 process.on('SIGINT', () => shutdown('SIGINT'));
