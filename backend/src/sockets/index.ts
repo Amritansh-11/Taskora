@@ -6,6 +6,11 @@ import { logger } from '../config/logger';
 import { verifyToken, type AccessPayload } from '../utils/jwt';
 import { Project } from '../models/Project';
 import { setIO } from './emit';
+import {
+  cleanupSocketCallPresence,
+  registerCallPresenceHandlers,
+  sendProjectCallPresenceSnapshot,
+} from './callPresence';
 
 interface SocketData {
   userId: string;
@@ -65,6 +70,7 @@ export function initSocket(httpServer: HttpServer) {
         socket.join(`project:${projectId}`);
         // Tell everyone in the room who is here.
         socket.to(`project:${projectId}`).emit('presence:join', { userId });
+        sendProjectCallPresenceSnapshot(socket, projectId);
         ack?.(true);
       } catch (err) {
         logger.error({ err }, 'project:join failed');
@@ -100,7 +106,10 @@ export function initSocket(httpServer: HttpServer) {
       });
     });
 
+    registerCallPresenceHandlers(io, socket);
+
     socket.on('disconnect', () => {
+      cleanupSocketCallPresence(io, socket);
       // If the user disconnects mid-edit, broadcast a "stop editing" so other clients clear UI.
       const editing = socket.data.editing;
       if (editing) {

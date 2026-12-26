@@ -26,6 +26,7 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Textarea } from '@/components/ui/textarea';
 import { initials, cn } from '@/lib/utils';
 import { TaskDialog } from './task-dialog';
+import { TaskCallButton } from './call/task-call-button';
 
 const STATUS_LABEL: Record<string, string> = {
   todo: 'To do',
@@ -145,6 +146,7 @@ export function TaskDetailsDialog({
               </div>
 
               <div className="flex shrink-0 items-center gap-1">
+                <TaskCallButton taskId={task._id} taskTitle={task.title} />
                 {canEdit && (
                   <Button
                     variant="ghost"

@@ -82,6 +82,20 @@ CORS_ORIGINS: z.string().default('http://localhost:3000,https://sync-main.vercel
   RATE_LIMIT_GLOBAL_WINDOW_MS: z.coerce.number().int().positive().default(15 * 60 * 1000),
 
   MAX_FILE_SIZE_MB: z.coerce.number().int().positive().default(5),
+
+  // === LiveKit Cloud (optional — per-task group video calls) ===
+  LIVEKIT_URL: z.preprocess(
+    (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+    z.string().url().optional(),
+  ),
+  LIVEKIT_API_KEY: z.preprocess(
+    (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+    z.string().min(1).optional(),
+  ),
+  LIVEKIT_API_SECRET: z.preprocess(
+    (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+    z.string().min(1).optional(),
+  ),
 });
 
 const parsed = EnvSchema.safeParse(process.env);

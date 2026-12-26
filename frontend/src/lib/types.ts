@@ -115,3 +115,14 @@ export const PendingInvitationSchema = z.object({
   expiresAt: z.string(),
 });
 export type PendingInvitation = z.infer<typeof PendingInvitationSchema>;
+
+export interface CallTokenResponse {
+  token: string;
+  url: string;
+}
+
+export interface CallPresencePayload {
+  taskId: string;
+  count: number;
+  userIds: string[];
+}

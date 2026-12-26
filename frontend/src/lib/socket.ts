@@ -12,7 +12,12 @@ import { API_URL } from './api';
 import { useAuth } from '@/store/auth';
 import { useTasks } from '@/store/tasks';
 import { useNotifications } from '@/store/notifications';
-import type { Task } from './types';
+import type { CallPresencePayload, Task } from './types';
+import {
+  applyCallPresence,
+  applyCallPresenceSnapshot,
+  clearCallPresence,
+} from '@/components/call/use-task-call-presence';
 import { toast } from 'sonner';
 
 const IS_ABSOLUTE_API = /^https?:\/\//.test(API_URL);
@@ -97,6 +102,14 @@ export function getSocket(): Socket {
     toast(n.message);
   });
 
+  // === Task call presence ===
+  socket.on('call:presence', (payload: CallPresencePayload) => {
+    applyCallPresence(payload);
+  });
+  socket.on('call:presence:snapshot', (entries: CallPresencePayload[]) => {
+    applyCallPresenceSnapshot(entries);
+  });
+
   return socket;
 }
 
@@ -117,6 +130,16 @@ export function joinProject(projectId: string) {
 export function leaveProject(projectId: string) {
   joinedProjects.delete(projectId);
   socket?.emit('project:leave', projectId);
+  clearCallPresence();
+}
+
+export function emitCallJoin(taskId: string) {
+  const s = socket ?? (useAuth.getState().accessToken ? getSocket() : null);
+  s?.emit('call:join', { taskId });
+}
+
+export function emitCallLeave(taskId: string) {
+  socket?.emit('call:leave', { taskId });
 }
 
 export function emitEditing(projectId: string, taskId: string) {
@@ -131,4 +154,5 @@ export function disconnectSocket() {
   socket?.disconnect();
   socket = null;
   joinedProjects.clear();
+  clearCallPresence();
 }

@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { TaskDetailsDialog } from './task-details-dialog';
 import { CreateTaskDialog } from './create-task-dialog';
+import { TaskCallBadge } from './call/task-call-badge';
 import { cn, initials } from '@/lib/utils';
 
 const COLUMNS: { id: TaskStatus; label: string }[] = [
@@ -241,6 +242,8 @@ const TaskCard = memo(function TaskCard({
           {presence.size} editing
         </span>
       )}
+
+      <TaskCallBadge taskId={task._id} />
 
       <div className="flex items-center justify-between gap-2 border-t border-border/60 pt-2 font-mono text-[10px] text-muted-foreground">
         <div className="flex items-center">

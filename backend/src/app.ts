@@ -17,6 +17,7 @@ import { projectsRouter } from './routes/projects';
 import { tasksRouter } from './routes/tasks';
 import { filesRouter } from './routes/files';
 import { notificationsRouter } from './routes/notifications';
+import { callRouter } from './routes/call';
 import { buildDocsRouter } from './docs/swagger';
 import { initSocket } from './sockets';
 
@@ -74,6 +75,7 @@ app.use(
   app.use('/api/projects', projectsRouter);
   app.use('/api/projects/:projectId/tasks', tasksRouter);
   app.use('/api/projects/:projectId/files', filesRouter);
+  app.use('/api/tasks', callRouter);
   app.use('/api/notifications', notificationsRouter);
 
   app.use(notFound);
