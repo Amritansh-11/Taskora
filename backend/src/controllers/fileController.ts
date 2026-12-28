@@ -1,8 +1,21 @@
 import { asyncHandler } from '../utils/asyncHandler';
 import { created, noContent, ok } from '../utils/apiResponse';
-import { BadRequestError, UnauthorizedError } from '../utils/errors';
+import { AppError, BadRequestError, UnauthorizedError } from '../utils/errors';
 import * as svc from '../services/fileService';
 import { emitToProject } from '../sockets/emit';
+
+const INLINE_SAFE_MIME = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/gif',
+  'image/webp',
+  'application/pdf',
+  'text/plain',
+]);
+
+function safeHeaderFilename(filename: string): string {
+  return filename.replace(/[\r\n"\\]/g, '_');
+}
 
 export const upload = asyncHandler(async (req, res) => {
   if (!req.user) throw new UnauthorizedError();
@@ -32,7 +45,23 @@ export const list = asyncHandler(async (req, res) => {
 export const download = asyncHandler(async (req, res) => {
   const file = await svc.getFileMeta(req.projectId!, req.params.fileId);
   const url = await svc.signedDownloadUrl(file);
-  // Redirect to Cloudinary signed URL — keeps backend out of the bytes path.
+
+  if (req.query.stream === '1' || req.query.stream === 'true') {
+    const upstream = await fetch(url);
+    if (!upstream.ok) {
+      throw new AppError('Failed to fetch file from storage', 502, 'STORAGE_FETCH_FAILED');
+    }
+    const buffer = Buffer.from(await upstream.arrayBuffer());
+    const disposition = INLINE_SAFE_MIME.has(file.mimeType) ? 'inline' : 'attachment';
+    res.setHeader('Content-Type', file.mimeType || 'application/octet-stream');
+    res.setHeader('Content-Disposition', `${disposition}; filename="${safeHeaderFilename(file.filename)}"`);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Content-Length', String(buffer.length));
+    return res.send(buffer);
+  }
+
+  // Default: redirect to signed URL — keeps existing API behavior intact.
   return res.redirect(302, url);
 });
 

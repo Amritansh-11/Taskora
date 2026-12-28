@@ -8,7 +8,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { api } from '@/lib/api';
+import { api, downloadProjectFile } from '@/lib/api';
 import { useTasks } from '@/store/tasks';
 import type { ProjectMember, UserRef } from '@/lib/types';
 import {
@@ -206,19 +206,27 @@ export function TaskDetailsDialog({
               {task.attachments.length > 0 ? (
                 <div className="space-y-2">
                   {task.attachments.map((a) => (
-                    <a
+                    <button
                       key={a.fileId}
-                      href={`${process.env.NEXT_PUBLIC_API_URL}/api/projects/${projectId}/files/${a.fileId}/download`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="flex items-center gap-2 rounded-md border p-3 text-sm transition-colors hover:bg-muted/50"
+                      type="button"
+                      onClick={() => {
+                        void downloadProjectFile({
+                          projectId,
+                          fileId: a.fileId,
+                          filename: a.filename,
+                          mimeType: a.mimeType,
+                        }).catch((err) => {
+                          toast.error((err as Error).message || 'Unable to download attachment');
+                        });
+                      }}
+                      className="flex w-full items-center gap-2 rounded-md border p-3 text-left text-sm transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <Paperclip className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                       <span className="min-w-0 flex-1 truncate">{a.filename}</span>
                       <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
                         {(a.size / 1024).toFixed(1)} KB
                       </span>
-                    </a>
+                    </button>
                   ))}
                 </div>
               ) : (

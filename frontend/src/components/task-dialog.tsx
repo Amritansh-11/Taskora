@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Loader2, Paperclip, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { api, apiRaw, uploadWithProgress } from '@/lib/api';
+import { api, apiRaw, downloadProjectFile, uploadWithProgress } from '@/lib/api';
 import { useTasks } from '@/store/tasks';
 import { emitEditing, emitStopEditing } from '@/lib/socket';
 import type { ProjectMember, Sprint, Task, TaskPriority, TaskStatus } from '@/lib/types';
@@ -301,18 +301,26 @@ export function TaskDialog({
                   key={a.fileId}
                   className="flex items-center justify-between rounded-md border p-2 text-sm"
                 >
-                  <a
-                    href={`${process.env.NEXT_PUBLIC_API_URL}/api/projects/${projectId}/files/${a.fileId}/download`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="flex min-w-0 items-center gap-2 truncate underline-offset-2 hover:underline"
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void downloadProjectFile({
+                        projectId,
+                        fileId: a.fileId,
+                        filename: a.filename,
+                        mimeType: a.mimeType,
+                      }).catch((err) => {
+                        toast.error((err as Error).message || 'Unable to download attachment');
+                      });
+                    }}
+                    className="flex min-w-0 flex-1 items-center gap-2 truncate text-left underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <Paperclip className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                     <span className="truncate">{a.filename}</span>
                     <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
                       {(a.size / 1024).toFixed(1)} KB
                     </span>
-                  </a>
+                  </button>
                   {canEdit && (
                     <Button
                       variant="ghost"

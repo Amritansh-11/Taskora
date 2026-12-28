@@ -629,7 +629,7 @@ export function getOpenApiSpec() {
   cached = generator.generateDocument({
     openapi: '3.1.0',
     info: {
-      title: 'SYNC API',
+      title: 'Taskora API',
       version: '1.0.0',
       description: [
         'Real-time collaborative project management API.',

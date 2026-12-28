@@ -15,7 +15,7 @@ export function buildDocsRouter() {
 <html>
 <head>
   <meta charset="utf-8" />
-  <title>SYNC API Docs</title>
+  <title>Taskora API Docs</title>
 
   <link rel="stylesheet"
     href="https://unpkg.com/swagger-ui-dist/swagger-ui.css" />

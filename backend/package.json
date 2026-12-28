@@ -10,6 +10,8 @@
     "start": "node dist/index.js",
     "lint": "eslint . --ext .ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "db:init-indexes": "tsx src/scripts/initIndexes.ts",
+    "db:init-indexes:prod": "node dist/scripts/initIndexes.js",
     "test": "jest --runInBand",
     "test:watch": "jest --watch"
   },

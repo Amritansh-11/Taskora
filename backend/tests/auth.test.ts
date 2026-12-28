@@ -14,7 +14,13 @@ describe('Auth flow', () => {
     expect(res.body.success).toBe(true);
     expect(res.body.data.accessToken).toBeTruthy();
     expect(res.body.data.user.email).toBe(creds.email);
-    expect(res.headers['set-cookie']?.some((c: string) => c.startsWith('sync_rt='))).toBe(true);
+    const setCookieHeader = res.headers['set-cookie'];
+    const cookies = Array.isArray(setCookieHeader)
+      ? setCookieHeader
+      : setCookieHeader
+        ? [setCookieHeader]
+        : [];
+    expect(cookies.some((c) => c.startsWith('sync_rt='))).toBe(true);
   });
 
   it('rejects duplicate registration', async () => {

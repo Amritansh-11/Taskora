@@ -10,7 +10,7 @@
  */
 import { useAuth } from '@/store/auth';
 
-export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
+export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000').replace(/\/$/, '');
 
 export interface ApiError extends Error {
   status: number;
@@ -132,6 +132,96 @@ export async function apiRaw<T = unknown>(path: string, opts: RequestOpts = {}):
     throw err;
   }
   return json as { data: T; meta?: any };
+}
+
+const PREVIEWABLE_MIME = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/gif',
+  'image/webp',
+  'application/pdf',
+  'text/plain',
+]);
+
+/**
+ * Fetches an authenticated attachment as a binary Blob using the current Bearer
+ * access token (with single-flight 401 refresh), then previews safe media inline
+ * or triggers a browser download and revokes the temporary Blob URL.
+ */
+export async function downloadProjectFile(opts: {
+  projectId: string;
+  fileId: string;
+  filename: string;
+  mimeType?: string;
+}): Promise<void> {
+  const canPreview = Boolean(opts.mimeType && PREVIEWABLE_MIME.has(opts.mimeType));
+  const previewWin = canPreview ? window.open('about:blank', '_blank') : null;
+  if (previewWin) {
+    previewWin.opener = null;
+  }
+
+  const url = `${API_URL}/api/projects/${opts.projectId}/files/${opts.fileId}/download?stream=1`;
+  const makeHeaders = (token: string | null): Record<string, string> =>
+    token ? { Authorization: `Bearer ${token}` } : {};
+
+  try {
+    let res = await fetch(url, {
+      method: 'GET',
+      credentials: 'include',
+      headers: makeHeaders(useAuth.getState().accessToken),
+    });
+
+    if (res.status === 401) {
+      const newToken = await refreshAccessToken();
+      if (newToken) {
+        res = await fetch(url, {
+          method: 'GET',
+          credentials: 'include',
+          headers: makeHeaders(newToken),
+        });
+      } else {
+        useAuth.getState().clear();
+        const err = new Error('Your session has expired. Please log in again.') as ApiError;
+        err.status = 401;
+        err.code = 'UNAUTHORIZED';
+        throw err;
+      }
+    }
+
+    if (!res.ok) {
+      const text = await res.text();
+      const data = text ? safeJson(text) : undefined;
+      const err = new Error(
+        (data as any)?.error?.message ?? `Failed to download file (${res.status})`,
+      ) as ApiError;
+      err.status = res.status;
+      err.code = (data as any)?.error?.code;
+      throw err;
+    }
+
+    const blob = await res.blob();
+    const blobUrl = URL.createObjectURL(blob);
+
+    if (previewWin && !previewWin.closed) {
+      previewWin.location.replace(blobUrl);
+      window.setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+      return;
+    }
+
+    const anchor = document.createElement('a');
+    anchor.href = blobUrl;
+    anchor.download = opts.filename;
+    anchor.style.display = 'none';
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(blobUrl), 10_000);
+  } catch (err) {
+    if (previewWin && !previewWin.closed) {
+      previewWin.close();
+    }
+    throw err;
+  }
 }
 
 function safeJson(text: string): unknown {

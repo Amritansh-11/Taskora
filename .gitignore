@@ -15,3 +15,5 @@ coverage
 *.tsbuildinfo
 .cache
 .turbo
+docker-compose.backup.yml
+frontend/crowd-hero-reference.txt

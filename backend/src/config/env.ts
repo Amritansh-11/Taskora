@@ -1,6 +1,12 @@
 import 'dotenv/config';
 import { z } from 'zod';
 
+const emptyToUndefined = (v: unknown) =>
+  typeof v === 'string' && v.trim() === '' ? undefined : v;
+
+const optionalNonEmptyString = () =>
+  z.preprocess(emptyToUndefined, z.string().min(1).optional());
+
 const EnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   PORT: z.coerce.number().int().positive().default(4000),
@@ -21,7 +27,7 @@ CORS_ORIGINS: z.string().default('http://localhost:3000,https://sync-main.vercel
   RESET_TOKEN_TTL: z.string().default('30m'),
   INVITE_TOKEN_TTL: z.string().default('7d'),
 
-  COOKIE_DOMAIN: z.string().optional(),
+  COOKIE_DOMAIN: optionalNonEmptyString(),
   COOKIE_SECURE: z
   .string()
   .transform((v) => v === 'true')
@@ -41,40 +47,40 @@ CORS_ORIGINS: z.string().default('http://localhost:3000,https://sync-main.vercel
    * If unset, we pick based on COOKIE_SECURE: `none` in secure mode, `lax` otherwise.
    */
   COOKIE_SAMESITE: z.preprocess(
-    (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+    emptyToUndefined,
     z.enum(['lax', 'strict', 'none']).optional(),
   ),
 
   // === Storage ===
-  // `cloudinary` (default for prod) or `s3` (MinIO/S3 for local Docker dev).
+  // `cloudinary` (default) or `s3` (Cloudflare R2 in prod / Silo or MinIO in local Docker dev).
   STORAGE_PROVIDER: z.enum(['cloudinary', 's3']).default('cloudinary'),
 
-  CLOUDINARY_CLOUD_NAME: z.string().optional(),
-  CLOUDINARY_API_KEY: z.string().optional(),
-  CLOUDINARY_API_SECRET: z.string().optional(),
+  CLOUDINARY_CLOUD_NAME: optionalNonEmptyString(),
+  CLOUDINARY_API_KEY: optionalNonEmptyString(),
+  CLOUDINARY_API_SECRET: optionalNonEmptyString(),
   CLOUDINARY_UPLOAD_FOLDER: z.string().default('sync'),
 
-  S3_ENDPOINT: z.string().optional(),                  // MinIO: http://localhost:9000
+  S3_ENDPOINT: z.preprocess(emptyToUndefined, z.string().url().optional()), // R2 or local Silo/MinIO
   S3_REGION: z.string().default('us-east-1'),
   S3_BUCKET: z.string().default('sync'),
-  S3_ACCESS_KEY: z.string().optional(),                // MinIO root: minioadmin
-  S3_SECRET_KEY: z.string().optional(),                // MinIO root: minioadmin
+  S3_ACCESS_KEY: optionalNonEmptyString(),                // Silo/MinIO root: minioadmin
+  S3_SECRET_KEY: optionalNonEmptyString(),                // Silo/MinIO root: minioadmin
   S3_FORCE_PATH_STYLE: z.string().transform((v) => v !== 'false').default('true'),
-  S3_PUBLIC_URL_BASE: z.string().optional(),           // e.g. http://localhost:9000/sync
+  S3_PUBLIC_URL_BASE: z.preprocess(emptyToUndefined, z.string().url().optional()),
 
   // === Email ===
-  // `resend` (default for prod) or `smtp` (Mailpit/local for dev).
+  // `resend` (prod), `smtp` (Mailpit/local dev), or `console` (dev log fallback).
   EMAIL_PROVIDER: z.enum(['resend', 'smtp', 'console']).default('console'),
 
-  RESEND_API_KEY: z.string().optional(),
-  RESEND_FROM: z.string().default('SYNC <noreply@example.com>'),
+  RESEND_API_KEY: optionalNonEmptyString(),
+  RESEND_FROM: z.string().default('Taskora <noreply@example.com>'),
 
-  SMTP_HOST: z.string().optional(),
-  SMTP_PORT: z.coerce.number().int().positive().optional(),
-  SMTP_USER: z.string().optional(),
-  SMTP_PASS: z.string().optional(),
+  SMTP_HOST: optionalNonEmptyString(),
+  SMTP_PORT: z.preprocess(emptyToUndefined, z.coerce.number().int().positive().optional()),
+  SMTP_USER: optionalNonEmptyString(),
+  SMTP_PASS: optionalNonEmptyString(),
   SMTP_SECURE: z.string().transform((v) => v === 'true').default('false'),
-  SMTP_FROM: z.string().default('SYNC <noreply@example.com>'),
+  SMTP_FROM: z.string().default('Taskora <noreply@example.com>'),
 
   RATE_LIMIT_AUTH_MAX: z.coerce.number().int().positive().default(10),
   RATE_LIMIT_AUTH_WINDOW_MS: z.coerce.number().int().positive().default(15 * 60 * 1000),
@@ -85,17 +91,11 @@ CORS_ORIGINS: z.string().default('http://localhost:3000,https://sync-main.vercel
 
   // === LiveKit Cloud (optional — per-task group video calls) ===
   LIVEKIT_URL: z.preprocess(
-    (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+    emptyToUndefined,
     z.string().url().optional(),
   ),
-  LIVEKIT_API_KEY: z.preprocess(
-    (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
-    z.string().min(1).optional(),
-  ),
-  LIVEKIT_API_SECRET: z.preprocess(
-    (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
-    z.string().min(1).optional(),
-  ),
+  LIVEKIT_API_KEY: optionalNonEmptyString(),
+  LIVEKIT_API_SECRET: optionalNonEmptyString(),
 });
 
 const parsed = EnvSchema.safeParse(process.env);

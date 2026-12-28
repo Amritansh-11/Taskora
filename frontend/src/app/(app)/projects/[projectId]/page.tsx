@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowLeft, Paperclip, PenTool, Plus, Settings2, ShieldAlert } from 'lucide-react';
 import { toast } from 'sonner';
-import { api, apiRaw } from '@/lib/api';
+import { api, apiRaw, downloadProjectFile } from '@/lib/api';
 import { joinProject, leaveProject } from '@/lib/socket';
 import { useTasks } from '@/store/tasks';
 import { useAuth } from '@/store/auth';
@@ -494,12 +494,20 @@ export default function ProjectPage({ params }: { params: Promise<{ projectId: s
               <div className="space-y-2">
                 {tasks.flatMap((t) =>
                   t.attachments.map((a) => (
-                    <a
+                    <button
                       key={`${t._id}-${a.fileId}`}
-                      href={`${process.env.NEXT_PUBLIC_API_URL}/api/projects/${projectId}/files/${a.fileId}/download`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="flex items-center justify-between gap-3 rounded-md border px-3.5 py-2.5 text-sm transition-colors hover:bg-muted/50"
+                      type="button"
+                      onClick={() => {
+                        void downloadProjectFile({
+                          projectId,
+                          fileId: a.fileId,
+                          filename: a.filename,
+                          mimeType: a.mimeType,
+                        }).catch((err) => {
+                          toast.error((err as Error).message || 'Unable to download attachment');
+                        });
+                      }}
+                      className="flex w-full items-center justify-between gap-3 rounded-md border px-3.5 py-2.5 text-left text-sm transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <span className="flex min-w-0 items-center gap-2">
                         <Paperclip className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -511,7 +519,7 @@ export default function ProjectPage({ params }: { params: Promise<{ projectId: s
                       <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
                         {(a.size / 1024).toFixed(1)} KB
                       </span>
-                    </a>
+                    </button>
                   )),
                 )}
               </div>

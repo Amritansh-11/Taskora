@@ -1,11 +1,11 @@
 services:
   - type: web
-    name: sync-backend
-    env: node
+    name: taskora-backend
+    runtime: node
     plan: free
     rootDir: backend
-    buildCommand: npm install && npm run build
-    startCommand: npm start
+    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm run build
+    startCommand: pnpm start
     healthCheckPath: /health
     envVars:
       - key: NODE_ENV
@@ -14,9 +14,10 @@ services:
         value: 10000
       - key: LOG_LEVEL
         value: info
-      # === fill these in via the Render dashboard ===
+      # === Database (MongoDB Atlas) ===
       - key: MONGO_URI
         sync: false
+      # === JWT ===
       - key: JWT_ACCESS_SECRET
         generateValue: true
       - key: JWT_REFRESH_SECRET
@@ -33,21 +34,45 @@ services:
         value: 30m
       - key: INVITE_TOKEN_TTL
         value: 7d
+      # === Cookies & URLs ===
       - key: COOKIE_SECURE
         value: "true"
+      - key: COOKIE_PATH
+        value: /api/auth
       - key: CORS_ORIGINS
-        sync: false  # e.g. https://sync.vercel.app
+        sync: false  # e.g. https://your-taskora.vercel.app
       - key: APP_URL
-        sync: false
+        sync: false  # e.g. https://your-taskora-backend.onrender.com
       - key: FRONTEND_URL
+        sync: false  # e.g. https://your-taskora.vercel.app
+      # === Object Storage (Cloudflare R2 via S3 SDK) ===
+      - key: STORAGE_PROVIDER
+        value: s3
+      - key: S3_ENDPOINT
+        sync: false  # e.g. https://<ACCOUNT_ID>.r2.cloudflarestorage.com
+      - key: S3_REGION
+        value: auto
+      - key: S3_BUCKET
         sync: false
-      - key: CLOUDINARY_CLOUD_NAME
+      - key: S3_ACCESS_KEY
         sync: false
-      - key: CLOUDINARY_API_KEY
+      - key: S3_SECRET_KEY
         sync: false
-      - key: CLOUDINARY_API_SECRET
-        sync: false
+      - key: S3_FORCE_PATH_STYLE
+        value: "true"
+      - key: S3_PUBLIC_URL_BASE
+        sync: false  # Optional: leave blank for private R2 bucket (signed URLs)
+      # === Email (Resend) ===
+      - key: EMAIL_PROVIDER
+        value: resend
       - key: RESEND_API_KEY
         sync: false
       - key: RESEND_FROM
+        sync: false  # e.g. Taskora <noreply@yourdomain.com>
+      # === Video Calls (LiveKit Cloud) ===
+      - key: LIVEKIT_URL
+        sync: false
+      - key: LIVEKIT_API_KEY
+        sync: false
+      - key: LIVEKIT_API_SECRET
         sync: false

@@ -14,12 +14,12 @@ export async function sendEmail(params: MailParams): Promise<void> {
 
 export function passwordResetEmail(resetUrl: string, name: string) {
   return {
-    subject: 'Reset your SYNC password',
+    subject: 'Reset your Taskora password',
     html: `
       <div style="font-family: ui-sans-serif, system-ui; max-width: 560px; margin: 0 auto; padding: 24px;">
         <h2 style="margin-bottom: 8px;">Reset your password</h2>
         <p>Hi ${escapeHtml(name)},</p>
-        <p>We received a request to reset your SYNC password. Click below to choose a new one. This link expires in ${env.RESET_TOKEN_TTL}.</p>
+        <p>We received a request to reset your Taskora password. Click below to choose a new one. This link expires in ${env.RESET_TOKEN_TTL}.</p>
         <p style="margin: 24px 0;">
           <a href="${resetUrl}" style="background: #111; color: white; padding: 12px 18px; border-radius: 6px; text-decoration: none;">Reset password</a>
         </p>
@@ -31,7 +31,7 @@ export function passwordResetEmail(resetUrl: string, name: string) {
 
 export function invitationEmail(opts: { inviteUrl: string; projectName: string; inviterName: string; role: string }) {
   return {
-    subject: `You've been invited to ${opts.projectName} on SYNC`,
+    subject: `You've been invited to ${opts.projectName} on Taskora`,
     html: `
       <div style="font-family: ui-sans-serif, system-ui; max-width: 560px; margin: 0 auto; padding: 24px;">
         <h2>You're invited</h2>
