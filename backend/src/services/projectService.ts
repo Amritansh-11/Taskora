@@ -14,6 +14,7 @@ import { parseDurationMs } from '../utils/ms';
 import { invitationEmail, sendEmail } from './emailService';
 import { emitToUser } from '../sockets/emit';
 import { env } from '../config/env';
+import { logger } from '../config/logger';
 import { memoryCache, cacheKey } from '../cache/memoryCache';
 
 const PROJECT_LIST_TTL = 30;
@@ -161,7 +162,20 @@ export async function inviteMember(projectId: string, inviterId: string, email: 
     jti,
   });
 
-  await Invitation.create({
+  // Revoke any older pending invitations for the same project + email before persisting the new one.
+  await Invitation.updateMany(
+    {
+      project: project._id,
+      email: normalizedEmail,
+      acceptedAt: { $exists: false },
+      declinedAt: { $exists: false },
+      revokedAt: { $exists: false },
+      $or: [{ status: 'pending' }, { status: { $exists: false } }],
+    },
+    { $set: { status: 'revoked', revokedAt: new Date() } },
+  );
+
+  const invitation = await Invitation.create({
     project: project._id,
     email: normalizedEmail,
     role,
@@ -181,47 +195,83 @@ export async function inviteMember(projectId: string, inviterId: string, email: 
     inviterName,
     role,
   });
+
+  // Email delivery is best-effort: failures (e.g. Resend testing sender restrictions)
+  // must not delete or invalidate the persisted in-app invitation.
+  let emailSent = false;
   try {
     await sendEmail({ to: normalizedEmail, subject, html });
+    emailSent = true;
   } catch (err) {
-    await Invitation.deleteOne({ jti }).catch(() => undefined);
-    throw err;
+    const emailDomain = normalizedEmail.split('@')[1] || 'unknown';
+    const errorCode =
+      err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : undefined;
+    const errorMessage = err instanceof Error ? err.message : 'Unknown email error';
+    logger.warn(
+      { projectId, emailDomain, errorCode, errorMessage },
+      'Invitation persisted in database; best-effort email delivery failed',
+    );
   }
-
-  // Supersede any older unaccepted pending invitations for the same project + email
-  await Invitation.updateMany(
-    {
-      project: project._id,
-      email: normalizedEmail,
-      jti: { $ne: jti },
-      acceptedAt: { $exists: false },
-      declinedAt: { $exists: false },
-      revokedAt: { $exists: false },
-      $or: [{ status: 'pending' }, { status: { $exists: false } }],
-    },
-    { $set: { status: 'revoked', revokedAt: new Date() } },
-  );
 
   await logActivity({
     project: project._id,
     actor: inviterId,
     action: 'project.invite_sent',
-    metadata: { email: normalizedEmail, role },
+    metadata: { email: normalizedEmail, role, emailSent },
   });
 
   if (existing) {
-    const notification = await Notification.create({
+    const existingUnreadInviteNotif = await Notification.exists({
       user: existing._id,
-      kind: 'project.invited',
       project: project._id,
-      actor: inviterId,
-      message: `${inviterName} invited you to join ${project.name} as ${role}`,
+      kind: 'project.invited',
+      read: false,
     });
-    emitToUser(String(existing._id), 'notification', notification.toJSON());
-    emitToUser(String(existing._id), 'project:invited', { projectId: String(project._id) });
+    if (!existingUnreadInviteNotif) {
+      const notification = await Notification.create({
+        user: existing._id,
+        kind: 'project.invited',
+        project: project._id,
+        actor: inviterId,
+        message: `${inviterName} invited you to join ${project.name} as ${role}`,
+      });
+      emitToUser(String(existing._id), 'notification', notification.toJSON());
+    }
+    emitToUser(String(existing._id), 'project:invited', {
+      projectId: String(project._id),
+      invitationId: String(invitation._id),
+    });
   }
 
-  return { token, expiresAt };
+  const adminMessage = emailSent
+    ? `Invitation sent to ${normalizedEmail} for ${project.name} (${role})`
+    : `Invitation created for ${normalizedEmail} on ${project.name} (${role}) — ready in their dashboard (email not delivered)`;
+
+  const existingUnreadAdminNotif = await Notification.exists({
+    user: inviterId,
+    project: project._id,
+    kind: 'project.invite_sent',
+    message: adminMessage,
+    read: false,
+  });
+  if (!existingUnreadAdminNotif) {
+    const adminNotif = await Notification.create({
+      user: inviterId,
+      kind: 'project.invite_sent',
+      project: project._id,
+      actor: inviterId,
+      message: adminMessage,
+    });
+    emitToUser(inviterId, 'notification', adminNotif.toJSON());
+  }
+
+  return {
+    invitationId: String(invitation._id),
+    persisted: true,
+    emailSent,
+    token,
+    expiresAt,
+  };
 }
 
 export async function listPendingInvitations(userId: string, fallbackEmail: string) {

@@ -391,7 +391,17 @@ registry.registerPath({
     body: { content: { 'application/json': { schema: inviteSchema } } },
   },
   responses: {
-    201: jsonResponse(ok(z.object({ sent: z.boolean(), expiresAt: z.string().datetime() }))),
+    201: jsonResponse(
+      ok(
+        z.object({
+          invitationId: z.string(),
+          persisted: z.boolean(),
+          sent: z.boolean(),
+          emailSent: z.boolean(),
+          expiresAt: z.string().datetime(),
+        }),
+      ),
+    ),
     403: errorResponse('Admin required'),
     409: errorResponse('Already a member'),
   },

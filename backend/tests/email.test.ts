@@ -2,7 +2,9 @@ import './setup';
 import request from 'supertest';
 import nodemailer from 'nodemailer';
 import { Invitation } from '../src/models/Invitation';
+import { Notification } from '../src/models/Notification';
 import { Project } from '../src/models/Project';
+import * as socketEmit from '../src/sockets/emit';
 
 const mockSendMail = jest.fn();
 const mockCreateTransport = jest.fn((..._args: unknown[]) => ({ sendMail: mockSendMail }));
@@ -146,7 +148,7 @@ describe('Email provider selection & SMTP delivery', () => {
     });
   });
 
-  it('does not report success or leave orphaned invitations when SMTP delivery fails', async () => {
+  it('persists invitation, notifications, and socket events even when SMTP delivery fails', async () => {
     const ownerRes = await request(app).post('/api/auth/register').send({
       name: 'Owner',
       email: 'owner@example.com',
@@ -154,6 +156,16 @@ describe('Email provider selection & SMTP delivery', () => {
     });
     expect(ownerRes.status).toBe(201);
     const ownerToken = ownerRes.body.data.accessToken as string;
+    const ownerId = (ownerRes.body.data.user.id || ownerRes.body.data.user._id) as string;
+
+    const inviteeRes = await request(app).post('/api/auth/register').send({
+      name: 'Priya',
+      email: 'priya@example.com',
+      password: 'Password1',
+    });
+    expect(inviteeRes.status).toBe(201);
+    const inviteeToken = inviteeRes.body.data.accessToken as string;
+    const inviteeId = (inviteeRes.body.data.user.id || inviteeRes.body.data.user._id) as string;
 
     const projRes = await request(app)
       .post('/api/projects')
@@ -162,19 +174,44 @@ describe('Email provider selection & SMTP delivery', () => {
     expect(projRes.status).toBe(201);
     const projectId = (projRes.body.data._id || projRes.body.data.id) as string;
 
+    const emitSpy = jest.spyOn(socketEmit, 'emitToUser').mockImplementation(() => {});
     mockSendMail.mockRejectedValueOnce(Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:1025'), { code: 'ECONNREFUSED' }));
 
-    const inviteRes = await request(app)
-      .post(`/api/projects/${projectId}/invites`)
-      .set('Authorization', `Bearer ${ownerToken}`)
-      .send({ email: 'priya@example.com', role: 'member' });
+    try {
+      const inviteRes = await request(app)
+        .post(`/api/projects/${projectId}/invites`)
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .send({ email: 'priya@example.com', role: 'member' });
 
-    expect(inviteRes.status).toBe(502);
-    expect(inviteRes.body.success).toBe(false);
-    expect(inviteRes.body.error.code).toBe('EMAIL_DELIVERY_FAILED');
+      expect(inviteRes.status).toBe(201);
+      expect(inviteRes.body.success).toBe(true);
+      expect(inviteRes.body.data.persisted).toBe(true);
+      expect(inviteRes.body.data.emailSent).toBe(false);
+      expect(inviteRes.body.data.sent).toBe(false);
 
-    const orphanedCount = await Invitation.countDocuments({ project: projectId, email: 'priya@example.com' });
-    expect(orphanedCount).toBe(0);
+      const savedCount = await Invitation.countDocuments({ project: projectId, email: 'priya@example.com', status: 'pending' });
+      expect(savedCount).toBe(1);
+
+      const pendingRes = await request(app)
+        .get('/api/projects/invitations/pending')
+        .set('Authorization', `Bearer ${inviteeToken}`);
+      expect(pendingRes.status).toBe(200);
+      expect(pendingRes.body.data).toHaveLength(1);
+      expect(pendingRes.body.data[0].project.name).toBe('Mailpit Test Project');
+
+      const inviteeNotifs = await Notification.find({ user: inviteeId, kind: 'project.invited' }).lean();
+      expect(inviteeNotifs).toHaveLength(1);
+
+      const adminNotifs = await Notification.find({ user: ownerId, kind: 'project.invite_sent' }).lean();
+      expect(adminNotifs).toHaveLength(1);
+      expect(adminNotifs[0]!.message).toContain('email not delivered');
+
+      expect(emitSpy).toHaveBeenCalledWith(inviteeId, 'project:invited', expect.objectContaining({ projectId }));
+      expect(emitSpy).toHaveBeenCalledWith(inviteeId, 'notification', expect.objectContaining({ kind: 'project.invited' }));
+      expect(emitSpy).toHaveBeenCalledWith(ownerId, 'notification', expect.objectContaining({ kind: 'project.invite_sent' }));
+    } finally {
+      emitSpy.mockRestore();
+    }
   });
 
   it('sends invitation email via SMTP and allows accepting the delivered token', async () => {
@@ -434,5 +471,192 @@ describe('Email provider selection & SMTP delivery', () => {
       .post(`/api/projects/invitations/${gammaPending!._id}/accept`)
       .set('Authorization', `Bearer ${recipientToken}`)
       .expect(400);
+  });
+
+  it('persists invitations and notifications when Resend succeeds or rejects testing-mode recipients, enforces admin RBAC, and deduplicates repeat invites', async () => {
+    const ownerRes = await request(app).post('/api/auth/register').send({
+      name: 'Owner Admin',
+      email: 'admin-resend@example.com',
+      password: 'Password1',
+    });
+    const ownerToken = ownerRes.body.data.accessToken as string;
+    const ownerId = (ownerRes.body.data.user.id || ownerRes.body.data.user._id) as string;
+
+    const memberRes = await request(app).post('/api/auth/register').send({
+      name: 'Existing Member',
+      email: 'member-resend@example.com',
+      password: 'Password1',
+    });
+    const memberToken = memberRes.body.data.accessToken as string;
+    const memberId = (memberRes.body.data.user.id || memberRes.body.data.user._id) as string;
+
+    const inviteeRes = await request(app).post('/api/auth/register').send({
+      name: 'External Gmail',
+      email: 'teammate@gmail.com',
+      password: 'Password1',
+    });
+    const inviteeToken = inviteeRes.body.data.accessToken as string;
+    const inviteeId = (inviteeRes.body.data.user.id || inviteeRes.body.data.user._id) as string;
+
+    const outsiderRes = await request(app).post('/api/auth/register').send({
+      name: 'Outsider',
+      email: 'outsider@gmail.com',
+      password: 'Password1',
+    });
+    const outsiderToken = outsiderRes.body.data.accessToken as string;
+
+    const projRes = await request(app)
+      .post('/api/projects')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({ name: 'Resend Resilience Board' });
+    const projectId = (projRes.body.data._id || projRes.body.data.id) as string;
+
+    // Add Existing Member as a non-admin member first
+    mockSendMail.mockResolvedValue({ messageId: '<m1>', accepted: ['member-resend@example.com'], rejected: [] });
+    await request(app)
+      .post(`/api/projects/${projectId}/invites`)
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({ email: 'member-resend@example.com', role: 'member' })
+      .expect(201);
+    const memberInvite = await Invitation.findOne({ project: projectId, email: 'member-resend@example.com' });
+    await request(app)
+      .post(`/api/projects/invitations/${memberInvite!._id}/accept`)
+      .set('Authorization', `Bearer ${memberToken}`)
+      .expect(200);
+
+    // Non-admin member and outsider cannot invite (403)
+    await request(app)
+      .post(`/api/projects/${projectId}/invites`)
+      .set('Authorization', `Bearer ${memberToken}`)
+      .send({ email: 'teammate@gmail.com', role: 'member' })
+      .expect(403);
+    await request(app)
+      .post(`/api/projects/${projectId}/invites`)
+      .set('Authorization', `Bearer ${outsiderToken}`)
+      .send({ email: 'teammate@gmail.com', role: 'member' })
+      .expect(403);
+
+    // Test Resend success and Resend sandbox failure through email abstraction
+    const emailMod = require('../src/services/email') as typeof import('../src/services/email');
+    const resendProv = require('../src/services/email/resendProvider') as typeof import('../src/services/email/resendProvider');
+    const getEmailSpy = jest.spyOn(emailMod, 'getEmail').mockReturnValue(resendProv.resendProvider);
+    const prevResendKey = process.env.RESEND_API_KEY;
+    const prevResendFrom = process.env.RESEND_FROM;
+
+    try {
+      // env.RESEND_API_KEY was parsed at module load; test via resendProvider or env override
+      const envMod = require('../src/config/env') as { env: Record<string, unknown> };
+      const origEnvKey = envMod.env.RESEND_API_KEY;
+      envMod.env.RESEND_API_KEY = 're_test_key_123';
+      envMod.env.RESEND_FROM = 'Taskora <onboarding@resend.dev>';
+
+      try {
+        // 1. Resend testing-mode failure (arbitrary Gmail rejected) -> invitation + notifications still persist
+        mockResendSend.mockResolvedValueOnce({
+          data: null,
+          error: {
+            name: 'validation_error',
+            message: 'You can only send testing emails to your own email address.',
+          },
+        });
+
+        const failInviteRes = await request(app)
+          .post(`/api/projects/${projectId}/invites`)
+          .set('Authorization', `Bearer ${ownerToken}`)
+          .send({ email: 'teammate@gmail.com', role: 'member' });
+
+        expect(failInviteRes.status).toBe(201);
+        expect(failInviteRes.body.data.persisted).toBe(true);
+        expect(failInviteRes.body.data.emailSent).toBe(false);
+        expect(failInviteRes.body.data.sent).toBe(false);
+
+        // Recipient retrieves pending invitation across repeated GET requests (refresh)
+        const pendingAfterFail1 = await request(app)
+          .get('/api/projects/invitations/pending')
+          .set('Authorization', `Bearer ${inviteeToken}`);
+        expect(pendingAfterFail1.status).toBe(200);
+        expect(pendingAfterFail1.body.data).toHaveLength(1);
+        const firstInviteId = pendingAfterFail1.body.data[0]._id;
+
+        const pendingAfterFail2 = await request(app)
+          .get('/api/projects/invitations/pending')
+          .set('Authorization', `Bearer ${inviteeToken}`);
+        expect(pendingAfterFail2.body.data).toHaveLength(1);
+
+        // Duplicate invite revokes previous pending invite and avoids duplicate unread invitee notification
+        mockResendSend.mockResolvedValueOnce({ data: { id: 're_ok_1' }, error: null });
+        const successReinviteRes = await request(app)
+          .post(`/api/projects/${projectId}/invites`)
+          .set('Authorization', `Bearer ${ownerToken}`)
+          .send({ email: 'teammate@gmail.com', role: 'admin' });
+
+        expect(successReinviteRes.status).toBe(201);
+        expect(successReinviteRes.body.data.persisted).toBe(true);
+        expect(successReinviteRes.body.data.emailSent).toBe(true);
+
+        const oldInvite = await Invitation.findById(firstInviteId).lean();
+        expect(oldInvite?.status).toBe('revoked');
+
+        // Revoked invite cannot be accepted
+        await request(app)
+          .post(`/api/projects/invitations/${firstInviteId}/accept`)
+          .set('Authorization', `Bearer ${inviteeToken}`)
+          .expect(400);
+
+        const pendingAfterReinvite = await request(app)
+          .get('/api/projects/invitations/pending')
+          .set('Authorization', `Bearer ${inviteeToken}`);
+        expect(pendingAfterReinvite.body.data).toHaveLength(1);
+        expect(pendingAfterReinvite.body.data[0].role).toBe('admin');
+
+        // Only 1 unread invitee notification exists despite 2 invites
+        const inviteeUnreadNotifs = await Notification.find({
+          user: inviteeId,
+          project: projectId,
+          kind: 'project.invited',
+          read: false,
+        }).lean();
+        expect(inviteeUnreadNotifs).toHaveLength(1);
+
+        // Admin received confirmation notifications
+        const adminNotifs = await Notification.find({
+          user: ownerId,
+          project: projectId,
+          kind: 'project.invite_sent',
+        }).lean();
+        expect(adminNotifs.length).toBeGreaterThanOrEqual(1);
+
+        // Unrelated user cannot accept/decline; intended recipient can accept
+        const latestInviteId = pendingAfterReinvite.body.data[0]._id;
+        await request(app)
+          .post(`/api/projects/invitations/${latestInviteId}/decline`)
+          .set('Authorization', `Bearer ${outsiderToken}`)
+          .expect(403);
+
+        await request(app)
+          .post(`/api/projects/invitations/${latestInviteId}/accept`)
+          .set('Authorization', `Bearer ${inviteeToken}`)
+          .expect(200);
+
+        // Already accepted invite cannot be re-accepted (409)
+        await request(app)
+          .post(`/api/projects/invitations/${latestInviteId}/accept`)
+          .set('Authorization', `Bearer ${inviteeToken}`)
+          .expect(409);
+
+        // Confirm memberId is still a member cleanly
+        const projDoc = await Project.findById(projectId).lean();
+        expect(projDoc?.members.some((m) => String(m.user) === memberId)).toBe(true);
+        expect(projDoc?.members.some((m) => String(m.user) === inviteeId && m.role === 'admin')).toBe(true);
+      } finally {
+        envMod.env.RESEND_API_KEY = origEnvKey;
+      }
+    } finally {
+      getEmailSpy.mockRestore();
+      if (prevResendKey === undefined) delete process.env.RESEND_API_KEY;
+      else process.env.RESEND_API_KEY = prevResendKey;
+      if (prevResendFrom === undefined) delete process.env.RESEND_FROM;
+      else process.env.RESEND_FROM = prevResendFrom;
+    }
   });
 });

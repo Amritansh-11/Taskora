@@ -5,6 +5,7 @@ export type NotificationKind =
   | 'task.status_changed'
   | 'task.mentioned'
   | 'project.invited'
+  | 'project.invite_sent'
   | 'project.member_added'
   | 'call_started';
 

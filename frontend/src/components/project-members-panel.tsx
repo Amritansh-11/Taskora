@@ -49,8 +49,17 @@ export function ProjectMembersPanel({
 
   const invite = async (data: InviteValues) => {
     try {
-      await api(`/api/projects/${project._id}/invites`, { method: 'POST', body: data });
-      toast.success(`Invitation sent to ${data.email}`);
+      const res = await api<{ emailSent?: boolean; sent?: boolean; persisted?: boolean }>(
+        `/api/projects/${project._id}/invites`,
+        { method: 'POST', body: data },
+      );
+      if (res.emailSent ?? res.sent) {
+        toast.success(`Invitation sent to ${data.email}`);
+      } else {
+        toast.info(
+          `Invitation saved for ${data.email}. They can accept it from their Taskora dashboard (email delivery unavailable).`,
+        );
+      }
       reset({ email: '', role: 'member' });
       setOpen(false);
     } catch (err) {

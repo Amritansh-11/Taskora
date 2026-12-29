@@ -168,19 +168,21 @@ export function NotificationsBell() {
             ) : (
               items.slice(0, 15).map((n, i) => {
                 const isCallNotification = n.kind === 'call_started' && Boolean(n.project && n.task);
+                const isInviteNotification = n.kind === 'project.invited';
+                const onSelect = isCallNotification
+                  ? () =>
+                      router.push(
+                        `/projects/${n.project}?task=${encodeURIComponent(n.task!)}`,
+                      )
+                  : isInviteNotification
+                    ? () => router.push('/dashboard')
+                    : undefined;
                 return (
                   <DropdownMenuItem
                     key={n._id}
-                    onClick={
-                      isCallNotification
-                        ? () =>
-                            router.push(
-                              `/projects/${n.project}?task=${encodeURIComponent(n.task!)}`,
-                            )
-                        : undefined
-                    }
+                    onClick={onSelect}
                     className={`flex flex-col items-start gap-0.5 rounded-none px-4 py-3 focus:bg-muted/60 ${
-                      isCallNotification ? 'cursor-pointer' : 'cursor-default'
+                      onSelect ? 'cursor-pointer' : 'cursor-default'
                     } ${i !== 0 ? 'border-t border-border/60' : ''}`}
                   >
                     <span className="flex items-start gap-1.5 text-xs leading-snug text-foreground">

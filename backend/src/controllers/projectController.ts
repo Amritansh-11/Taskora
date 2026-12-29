@@ -86,7 +86,10 @@ export const invite = asyncHandler(async (req, res) => {
   const result = await inviteMember(req.projectId!, req.user.id, email, role);
 
   return created(res, {
-    sent: true,
+    invitationId: result.invitationId,
+    persisted: result.persisted,
+    sent: result.emailSent,
+    emailSent: result.emailSent,
     expiresAt: result.expiresAt,
   });
 });

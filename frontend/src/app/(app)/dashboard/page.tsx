@@ -6,6 +6,7 @@ import { Archive, ArrowUpRight, Clock, FolderKanban, Plus, Users } from 'lucide-
 import { formatDistanceToNow } from 'date-fns';
 import { apiRaw } from '@/lib/api';
 import { getSocket } from '@/lib/socket';
+import { useAuth } from '@/store/auth';
 import type { PendingInvitation, Project } from '@/lib/types';
 import { CreateProjectDialog } from '@/components/create-project-dialog';
 import { PendingInvitationsSection } from '@/components/pending-invitations-section';
@@ -24,6 +25,7 @@ function getMemberLabel(member: Member) {
 }
 
 export default function DashboardPage() {
+  const accessToken = useAuth((s) => s.accessToken);
   const [items, setItems] = useState<Project[] | null>(null);
   const [invitations, setInvitations] = useState<PendingInvitation[] | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -58,6 +60,7 @@ export default function DashboardPage() {
   }, [inviteRefreshKey]);
 
   useEffect(() => {
+    if (!accessToken) return;
     let socket: ReturnType<typeof getSocket> | null = null;
     try {
       socket = getSocket();
@@ -67,10 +70,12 @@ export default function DashboardPage() {
 
     const onInvited = () => setInviteRefreshKey((k) => k + 1);
     socket.on('project:invited', onInvited);
+    socket.on('connect', onInvited);
     return () => {
       socket?.off('project:invited', onInvited);
+      socket?.off('connect', onInvited);
     };
-  }, []);
+  }, [accessToken]);
 
   const stats = useMemo(() => {
     const projects = items ?? [];
