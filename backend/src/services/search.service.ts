@@ -1,21 +1,32 @@
 import { Types } from 'mongoose';
 import { Project } from '../models/Project';
 import { Task } from '../models/Task';
+import { escapeRegex } from '../utils/regex';
 
-function escapeRegex(input: string): string {
-  return input.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
+const MAX_SEARCH_PROJECTS = 200;
 
 export async function searchWorkspace(userId: string, rawQuery: string) {
   const q = rawQuery.trim();
   const uid = new Types.ObjectId(userId);
+  const regex = q ? new RegExp(escapeRegex(q), 'i') : null;
+  const memberFilter = { $or: [{ owner: uid }, { 'members.user': uid }] };
 
-  const memberProjects = await Project.find({
-    $or: [{ owner: uid }, { 'members.user': uid }],
-  })
-    .select('_id name description status updatedAt')
-    .sort({ updatedAt: -1 })
-    .lean();
+  const [memberProjects, queriedProjects] = await Promise.all([
+    Project.find(memberFilter)
+      .select('_id name status')
+      .sort({ updatedAt: -1 })
+      .limit(MAX_SEARCH_PROJECTS)
+      .lean(),
+    regex
+      ? Project.find({
+          $and: [memberFilter, { $or: [{ name: regex }, { description: regex }] }],
+        })
+          .select('_id name status')
+          .sort({ updatedAt: -1 })
+          .limit(5)
+          .lean()
+      : Promise.resolve(null),
+  ]);
 
   const projectNameById = new Map(memberProjects.map((p) => [String(p._id), p.name]));
   const memberProjectIds = memberProjects.map((p) => p._id);
@@ -24,19 +35,17 @@ export async function searchWorkspace(userId: string, rawQuery: string) {
     return { projects: [], tasks: [] };
   }
 
-  const regex = q ? new RegExp(escapeRegex(q), 'i') : null;
+  const matchingProjects = (queriedProjects ?? memberProjects.slice(0, 5)).map((p) => ({
+    _id: String(p._id),
+    name: p.name,
+    status: p.status,
+  }));
 
-  const matchingProjects = (
-    regex
-      ? memberProjects.filter((p) => regex.test(p.name) || (p.description ? regex.test(p.description) : false))
-      : memberProjects
-  )
-    .slice(0, 5)
-    .map((p) => ({
-      _id: String(p._id),
-      name: p.name,
-      status: p.status,
-    }));
+  if (queriedProjects) {
+    for (const p of queriedProjects) {
+      projectNameById.set(String(p._id), p.name);
+    }
+  }
 
   const taskFilter: Record<string, unknown> = {
     project: { $in: memberProjectIds },

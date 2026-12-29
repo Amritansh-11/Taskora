@@ -15,11 +15,14 @@ r.get(
   asyncHandler(async (req, res) => {
     if (!req.user) throw new UnauthorizedError();
     const limit = Math.min(Number(req.query.limit) || 30, 100);
-    const items = await Notification.find({ user: new Types.ObjectId(req.user.id) })
-      .sort({ createdAt: -1 })
-      .limit(limit)
-      .lean();
-    const unread = await Notification.countDocuments({ user: new Types.ObjectId(req.user.id), read: false });
+    const userId = new Types.ObjectId(req.user.id);
+    const [items, unread] = await Promise.all([
+      Notification.find({ user: userId })
+        .sort({ createdAt: -1 })
+        .limit(limit)
+        .lean(),
+      Notification.countDocuments({ user: userId, read: false }),
+    ]);
     return ok(res, items, { unread });
   }),
 );

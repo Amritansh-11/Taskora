@@ -24,7 +24,7 @@ export const requireProjectRole =
       const rawId = req.params[paramName];
       if (!rawId || !Types.ObjectId.isValid(rawId)) throw new BadRequestError('Invalid project id');
 
-      const project = await Project.findById(rawId).select('owner members status').lean();
+      const project = await Project.findById(rawId).select('name owner members status').lean();
       if (!project) throw new NotFoundError('Project not found');
 
       const userId = req.user.id;
@@ -41,6 +41,14 @@ export const requireProjectRole =
       }
       req.projectRole = role;
       req.projectId = rawId;
+      req.project = {
+        _id: String(project._id),
+        name: project.name,
+        owner: String(project.owner),
+        memberIds: Array.from(
+          new Set([String(project.owner), ...project.members.map((mm) => String(mm.user))]),
+        ),
+      };
       next();
     } catch (err) {
       next(err);

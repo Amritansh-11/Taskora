@@ -37,7 +37,7 @@ export const detail = asyncHandler(async (req, res) => {
 export const create = asyncHandler(async (req, res) => {
   if (!req.user) throw new UnauthorizedError();
 
-  const task = await svc.createTask(req.projectId!, req.user.id, req.body);
+  const task = await svc.createTask(req.projectId!, req.user.id, req.body, req.project?.name);
   emitToProject(req.projectId!, 'task:created', { task: task.toJSON() });
 
   return created(res, task.toJSON());
@@ -46,7 +46,7 @@ export const create = asyncHandler(async (req, res) => {
 export const update = asyncHandler(async (req, res) => {
   if (!req.user) throw new UnauthorizedError();
 
-  const task = await svc.updateTask(req.projectId!, req.params.taskId, req.user.id, req.body);
+  const task = await svc.updateTask(req.projectId!, req.params.taskId, req.user.id, req.body, req.project?.name);
   emitToProject(req.projectId!, 'task:updated', { task: task.toJSON() });
 
   return ok(res, task.toJSON());
@@ -113,6 +113,7 @@ export const addComment = asyncHandler(async (req, res) => {
   task.version += 1;
 
   await task.save();
+  svc.invalidateProjectTaskCache(req.projectId!);
 
   const updatedTask = await Task.findById(task._id)
     .populate('assignees', 'name email avatarUrl')

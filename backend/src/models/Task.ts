@@ -86,6 +86,8 @@ const taskSchema = new Schema<TaskDoc>(
 
 taskSchema.index({ project: 1, status: 1, priority: 1 });
 taskSchema.index({ project: 1, updatedAt: -1 });
+taskSchema.index({ project: 1, sprintId: 1, updatedAt: -1 });
+taskSchema.index({ project: 1, assignees: 1, updatedAt: -1 });
 taskSchema.index({ project: 1, dueDate: 1 });
 taskSchema.index({ title: 'text', description: 'text' });
 

@@ -25,6 +25,9 @@ export const create = asyncHandler(async (req, res) => {
     body: req.body.body,
     parentId: req.body.parentId,
     mentions: req.body.mentions,
+    projectSummary: req.project
+      ? { _id: req.project._id, name: req.project.name, memberIds: req.project.memberIds }
+      : undefined,
   });
 
   emitToProject(req.projectId!, 'comment:created', {

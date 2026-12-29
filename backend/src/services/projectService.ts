@@ -16,6 +16,8 @@ import { emitToUser } from '../sockets/emit';
 import { env } from '../config/env';
 import { logger } from '../config/logger';
 import { memoryCache, cacheKey } from '../cache/memoryCache';
+import { invalidateProjectTaskCache } from './taskService';
+import { escapeRegex } from '../utils/regex';
 
 const PROJECT_LIST_TTL = 30;
 
@@ -28,16 +30,19 @@ interface ListOpts {
 }
 
 export async function listProjectsForUser(opts: ListOpts) {
-  const key = cacheKey('projects', opts.userId, opts.status ?? '', opts.search ?? '', opts.page, opts.limit);
-  const cached = memoryCache.get<{ items: unknown[]; total: number }>(key);
-  if (cached) return cached;
+  const cacheable = !opts.search;
+  const key = cacheKey('projects', opts.userId, opts.status ?? '', opts.page, opts.limit);
+  if (cacheable) {
+    const cached = memoryCache.get<{ items: unknown[]; total: number }>(key);
+    if (cached) return cached;
+  }
 
   const uid = new Types.ObjectId(opts.userId);
   const filter: Record<string, unknown> = {
     $or: [{ owner: uid }, { 'members.user': uid }],
   };
   if (opts.status) filter.status = opts.status;
-  if (opts.search) filter.name = { $regex: opts.search, $options: 'i' };
+  if (opts.search) filter.name = { $regex: escapeRegex(opts.search), $options: 'i' };
 
   const [items, total] = await Promise.all([
     Project.find(filter)
@@ -51,8 +56,37 @@ export async function listProjectsForUser(opts: ListOpts) {
   ]);
 
   const result = { items, total };
-  memoryCache.set(key, result, PROJECT_LIST_TTL);
+  if (cacheable) memoryCache.set(key, result, PROJECT_LIST_TTL);
   return result;
+}
+
+function extractUserId(ref: unknown): string | null {
+  if (!ref) return null;
+  if (typeof ref === 'string') return ref;
+  if (ref instanceof Types.ObjectId) return String(ref);
+  if (typeof ref === 'object' && '_id' in ref) {
+    return String((ref as { _id: unknown })._id);
+  }
+  return String(ref);
+}
+
+export function invalidateProjectMembersCache(
+  project: { owner?: unknown; members?: { user?: unknown }[] },
+  extraUserIds: (string | undefined | null)[] = [],
+) {
+  const userIds = new Set<string>();
+  const ownerId = extractUserId(project.owner);
+  if (ownerId) userIds.add(ownerId);
+  for (const m of project.members ?? []) {
+    const memberId = extractUserId(m.user);
+    if (memberId) userIds.add(memberId);
+  }
+  for (const id of extraUserIds) {
+    if (id) userIds.add(id);
+  }
+  for (const uid of userIds) {
+    invalidateUserProjectCache(uid);
+  }
 }
 
 export function invalidateUserProjectCache(userId: string) {
@@ -101,7 +135,7 @@ export async function updateProject(
 
   if (!project) throw new NotFoundError('Project not found');
 
-  invalidateUserProjectCache(userId);
+  invalidateProjectMembersCache(project, [userId]);
 
   await logActivity({
     project: project._id,
@@ -127,7 +161,8 @@ export async function deleteProject(projectId: string, userId: string) {
     Invitation.deleteMany({ project: project._id }),
   ]);
   await project.deleteOne();
-  invalidateUserProjectCache(userId);
+  invalidateProjectMembersCache(project, [userId]);
+  invalidateProjectTaskCache(projectId);
 }
 
 function hashInviteToken(token: string): string {
@@ -186,7 +221,7 @@ export async function inviteMember(projectId: string, inviterId: string, email: 
     expiresAt,
   });
 
-  const inviter = await User.findById(inviterId).lean();
+  const inviter = await User.findById(inviterId).select('name').lean();
   const inviterName = inviter?.name || 'A teammate';
   const inviteUrl = `${env.FRONTEND_URL}/invitations/accept?token=${encodeURIComponent(token)}`;
   const { subject, html } = invitationEmail({
@@ -352,7 +387,7 @@ async function finalizeInvitationAcceptance(invite: InvitationDoc, user: UserDoc
   invite.acceptedBy = user._id;
   await invite.save();
 
-  invalidateUserProjectCache(userId);
+  invalidateProjectMembersCache(project, [userId]);
   await logActivity({
     project: project._id,
     actor: userId,
@@ -441,7 +476,7 @@ export async function changeMemberRole(projectId: string, actorId: string, targe
   member.role = role;
   await project.save();
 
-  invalidateUserProjectCache(targetUserId);
+  invalidateProjectMembersCache(project, [actorId, targetUserId]);
 
   await logActivity({
     project: project._id,
@@ -451,9 +486,11 @@ export async function changeMemberRole(projectId: string, actorId: string, targe
     metadata: { role },
   });
 
-  return Project.findById(projectId)
-    .populate('owner', 'name email avatarUrl')
-    .populate('members.user', 'name email avatarUrl');
+  await project.populate([
+    { path: 'owner', select: 'name email avatarUrl' },
+    { path: 'members.user', select: 'name email avatarUrl' },
+  ]);
+  return project;
 }
 
 export async function removeMember(projectId: string, actorId: string, targetUserId: string) {
@@ -473,7 +510,7 @@ export async function removeMember(projectId: string, actorId: string, targetUse
 
   await project.save();
 
-  invalidateUserProjectCache(targetUserId);
+  invalidateProjectMembersCache(project, [actorId, targetUserId]);
 
   await logActivity({
     project: project._id,
@@ -482,7 +519,9 @@ export async function removeMember(projectId: string, actorId: string, targetUse
     target: { kind: 'user', id: targetUserId },
   });
 
-  return Project.findById(projectId)
-    .populate('owner', 'name email avatarUrl')
-    .populate('members.user', 'name email avatarUrl');
+  await project.populate([
+    { path: 'owner', select: 'name email avatarUrl' },
+    { path: 'members.user', select: 'name email avatarUrl' },
+  ]);
+  return project;
 }

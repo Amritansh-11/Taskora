@@ -46,5 +46,6 @@ const activitySchema = new Schema<ActivityDoc>(
 );
 
 activitySchema.index({ project: 1, createdAt: -1 });
+activitySchema.index({ project: 1, _id: -1 });
 
 export const Activity = model<ActivityDoc>('Activity', activitySchema);

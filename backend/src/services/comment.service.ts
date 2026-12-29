@@ -85,11 +85,31 @@ export async function createComment(opts: {
   body: string;
   parentId?: string | null;
   mentions?: string[];
+  projectSummary?: { _id: string; name: string; memberIds: string[] };
 }) {
-  const task = await Task.findOne({ _id: opts.taskId, project: opts.projectId })
-    .select('_id title project')
-    .lean();
+  const [task, projectData] = await Promise.all([
+    Task.findOne({ _id: opts.taskId, project: opts.projectId })
+      .select('_id title project')
+      .lean(),
+    opts.projectSummary
+      ? Promise.resolve(opts.projectSummary)
+      : Project.findById(opts.projectId)
+          .select('_id owner members')
+          .lean()
+          .then((p) =>
+            p
+              ? {
+                  _id: String(p._id),
+                  name: '',
+                  memberIds: Array.from(
+                    new Set([String(p.owner), ...p.members.map((m) => String(m.user))]),
+                  ),
+                }
+              : null,
+          ),
+  ]);
   if (!task) throw new NotFoundError('Task not found');
+  if (!projectData) throw new NotFoundError('Project not found');
 
   if (opts.parentId) {
     const parent = await Comment.findOne({
@@ -105,12 +125,7 @@ export async function createComment(opts: {
     }
   }
 
-  const project = await Project.findById(opts.projectId).select('_id name owner members').lean();
-  if (!project) throw new NotFoundError('Project not found');
-
-  const memberIds = Array.from(
-    new Set([String(project.owner), ...project.members.map((m) => String(m.user))]),
-  ).map((id) => new Types.ObjectId(id));
+  const memberIds = projectData.memberIds.map((id) => new Types.ObjectId(id));
 
   const projectMembers = await User.find({ _id: { $in: memberIds } })
     .select('_id name email')
@@ -144,7 +159,7 @@ export async function createComment(opts: {
     const notifDocs = notifyUserIds.map((userId) => ({
       user: userId,
       kind: 'task.mentioned' as const,
-      project: project._id,
+      project: task.project,
       task: task._id,
       actor: new Types.ObjectId(opts.authorId),
       message: `${authorName} mentioned you on "${task.title}"`,

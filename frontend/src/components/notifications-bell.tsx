@@ -1,10 +1,11 @@
 'use client';
 
 import { Bell, Video } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatDistanceToNow } from 'date-fns';
 import { usePathname, useRouter } from 'next/navigation';
 import { api, apiRaw } from '@/lib/api';
+import { getSocket } from '@/lib/socket';
 import { useNotifications } from '@/store/notifications';
 import { useAuth } from '@/store/auth';
 import type { Activity } from '@/lib/types';
@@ -18,6 +19,21 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 
+const ACTIVITY_REFRESH_EVENTS = [
+  'task:created',
+  'task:updated',
+  'task:deleted',
+  'task:bulk_updated',
+  'task:bulk_deleted',
+  'task:attachment_added',
+  'task:attachment_removed',
+  'project:updated',
+  'project:member_added',
+  'project:member_role_changed',
+  'project:member_removed',
+  'call:presence',
+] as const;
+
 export function NotificationsBell() {
   const items = useNotifications((s) => s.items);
   const unread = useNotifications((s) => s.unread);
@@ -25,6 +41,7 @@ export function NotificationsBell() {
   const markAllRead = useNotifications((s) => s.markAllRead);
   const hydrated = useAuth((s) => s.hydrated);
   const user = useAuth((s) => s.user);
+  const accessToken = useAuth((s) => s.accessToken);
   const pathname = usePathname();
   const router = useRouter();
 
@@ -32,57 +49,140 @@ export function NotificationsBell() {
   const [activityCount, setActivityCount] = useState(0);
 
   const projectId = pathname.match(/\/projects\/([^/]+)/)?.[1] ?? null;
-  const prevCountRef = useRef(0);
+  const activeProjectRef = useRef<string | null>(projectId);
+  activeProjectRef.current = projectId;
+  const lastSeenActivityIdRef = useRef<string | null>(null);
   const isFirstLoad = useRef(true);
+  const isOpenRef = useRef(false);
+
+  const fetchNotifications = useCallback(async () => {
+    try {
+      const res = await apiRaw<any[]>('/api/notifications?limit=30');
+      setAll(Array.isArray(res.data) ? res.data : [], res.meta?.unread ?? 0);
+    } catch {}
+  }, [setAll]);
 
   useEffect(() => {
     if (!hydrated || !user) return;
-    (async () => {
+    void fetchNotifications();
+  }, [hydrated, user, fetchNotifications]);
+
+  useEffect(() => {
+    if (!hydrated || !user || !accessToken) return;
+    let socket: ReturnType<typeof getSocket> | null = null;
+    try {
+      socket = getSocket();
+    } catch {
+      return;
+    }
+
+    const onReconnect = () => {
+      void fetchNotifications();
+    };
+    socket.on('connect', onReconnect);
+    return () => {
+      socket?.off('connect', onReconnect);
+    };
+  }, [hydrated, user, accessToken, fetchNotifications]);
+
+  const fetchActivity = useCallback(
+    async (markViewed = false) => {
+      if (!projectId) return;
       try {
-        const res = await apiRaw<any[]>('/api/notifications?limit=30');
-        setAll(Array.isArray(res.data) ? res.data : [], res.meta?.unread ?? 0);
+        const res = await apiRaw<Activity[]>(`/api/projects/${projectId}/activity?limit=20`);
+        if (activeProjectRef.current !== projectId) return;
+        const newItems = res.data;
+        setActivity(newItems);
+
+        if (isFirstLoad.current || markViewed || isOpenRef.current) {
+          lastSeenActivityIdRef.current = newItems[0]?._id ?? null;
+          isFirstLoad.current = false;
+          if (markViewed) setActivityCount(0);
+          return;
+        }
+
+        const prevId = lastSeenActivityIdRef.current;
+        if (!prevId) {
+          if (newItems.length > 0) {
+            lastSeenActivityIdRef.current = newItems[0]!._id;
+            setActivityCount((c) => c + newItems.length);
+          }
+          return;
+        }
+
+        const seenIndex = newItems.findIndex((item) => item._id === prevId);
+        const added = seenIndex === -1 ? newItems.length : seenIndex;
+        if (added > 0) {
+          lastSeenActivityIdRef.current = newItems[0]!._id;
+          setActivityCount((c) => c + added);
+        }
       } catch {}
-    })();
-  }, [hydrated, user, setAll]);
+    },
+    [projectId],
+  );
 
   useEffect(() => {
     if (!projectId) {
       setActivity([]);
       setActivityCount(0);
-      prevCountRef.current = 0;
+      lastSeenActivityIdRef.current = null;
       isFirstLoad.current = true;
       return;
     }
 
-    const fetchActivity = async () => {
-      try {
-        const res = await apiRaw<Activity[]>(`/api/projects/${projectId}/activity?limit=20`);
-        const newItems = res.data;
-        setActivity(newItems);
+    lastSeenActivityIdRef.current = null;
+    isFirstLoad.current = true;
+    void fetchActivity(false);
+  }, [projectId, fetchActivity]);
 
-        if (isFirstLoad.current) {
-          prevCountRef.current = newItems.length;
-          isFirstLoad.current = false;
-        } else {
-          const added = newItems.length - prevCountRef.current;
-          if (added > 0) {
-            setActivityCount((c) => c + added);
-            prevCountRef.current = newItems.length;
-          }
-        }
-      } catch {}
+  useEffect(() => {
+    if (!projectId || !accessToken) return;
+    let socket: ReturnType<typeof getSocket> | null = null;
+    try {
+      socket = getSocket();
+    } catch {
+      return;
+    }
+
+    let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleRefresh = () => {
+      if (refreshTimer) clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(() => {
+        refreshTimer = null;
+        void fetchActivity(false);
+      }, 250);
     };
 
-    fetchActivity();
-    const interval = setInterval(fetchActivity, 10_000);
-    return () => clearInterval(interval);
-  }, [projectId]);
+    const onNotification = (payload: { project?: string } | undefined) => {
+      if (payload?.project && payload.project !== projectId) return;
+      scheduleRefresh();
+    };
+
+    for (const eventName of ACTIVITY_REFRESH_EVENTS) {
+      socket.on(eventName, scheduleRefresh);
+    }
+    socket.on('notification', onNotification);
+    socket.on('connect', scheduleRefresh);
+
+    return () => {
+      if (refreshTimer) clearTimeout(refreshTimer);
+      for (const eventName of ACTIVITY_REFRESH_EVENTS) {
+        socket?.off(eventName, scheduleRefresh);
+      }
+      socket?.off('notification', onNotification);
+      socket?.off('connect', scheduleRefresh);
+    };
+  }, [projectId, accessToken, fetchActivity]);
 
   const totalUnread = projectId ? activityCount : unread;
 
   const handleOpenChange = async (open: boolean) => {
+    isOpenRef.current = open;
     if (open) {
       setActivityCount(0);
+      if (projectId) {
+        void fetchActivity(true);
+      }
       if (unread > 0) {
         await api('/api/notifications/mark-read', { method: 'POST', body: { ids: [] } }).catch(() => null);
         markAllRead();

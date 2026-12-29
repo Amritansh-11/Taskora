@@ -6,6 +6,7 @@ import { Sprint } from '../models/Sprint';
 import { logActivity } from './activityService';
 import { BadRequestError, ConflictError, NotFoundError } from '../utils/errors';
 import { memoryCache, cacheKey } from '../cache/memoryCache';
+import { escapeRegex } from '../utils/regex';
 
 const TASK_LIST_TTL = 15;
 
@@ -28,6 +29,7 @@ function invalidateTaskCache(projectId: string) {
 }
 
 export async function listTasks(opts: ListOpts) {
+  const cacheable = !opts.search;
   const key = cacheKey(
     'tasks',
     opts.projectId,
@@ -37,13 +39,14 @@ export async function listTasks(opts: ListOpts) {
     opts.sprintId ?? '',
     opts.dueFrom ? opts.dueFrom.toISOString() : '',
     opts.dueTo ? opts.dueTo.toISOString() : '',
-    opts.search ?? '',
     opts.sort,
     opts.page,
     opts.limit,
   );
-  const cached = memoryCache.get<{ items: unknown[]; total: number }>(key);
-  if (cached) return cached;
+  if (cacheable) {
+    const cached = memoryCache.get<{ items: unknown[]; total: number }>(key);
+    if (cached) return cached;
+  }
 
   const filter: Record<string, unknown> = { project: new Types.ObjectId(opts.projectId) };
   if (opts.status) filter.status = opts.status;
@@ -57,10 +60,10 @@ export async function listTasks(opts: ListOpts) {
     filter.dueDate = dueRange;
   }
   if (opts.search) {
- 
+    const safeSearch = escapeRegex(opts.search);
     filter.$or = [
-      { title: { $regex: opts.search, $options: 'i' } },
-      { description: { $regex: opts.search, $options: 'i' } },
+      { title: { $regex: safeSearch, $options: 'i' } },
+      { description: { $regex: safeSearch, $options: 'i' } },
     ];
   }
 
@@ -70,19 +73,18 @@ export async function listTasks(opts: ListOpts) {
 
   const [items, total] = await Promise.all([
     Task.find(filter)
+      .select('-comments')
       .sort(sortObj)
       .skip((opts.page - 1) * opts.limit)
       .limit(opts.limit)
       .populate('assignees', 'name email avatarUrl')
-.populate('createdBy', 'name email avatarUrl')
-.populate('comments.author', 'name email avatarUrl')
-.populate('comments.mentions', 'name email avatarUrl')
-.lean(),
+      .populate('createdBy', 'name email avatarUrl')
+      .lean(),
     Task.countDocuments(filter),
   ]);
 
   const result = { items, total };
-  memoryCache.set(key, result, TASK_LIST_TTL);
+  if (cacheable) memoryCache.set(key, result, TASK_LIST_TTL);
   return result;
 }
 
@@ -98,7 +100,12 @@ export async function getTask(projectId: string, taskId: string) {
   return task;
 }
 
-export async function createTask(projectId: string, actorId: string, input: Partial<TaskDoc>): Promise<TaskDoc> {
+export async function createTask(
+  projectId: string,
+  actorId: string,
+  input: Partial<TaskDoc>,
+  projectName?: string,
+): Promise<TaskDoc> {
   if (input.sprintId) {
     const sprintExists = await Sprint.exists({ _id: input.sprintId, projectId });
     if (!sprintExists) throw new BadRequestError('Sprint does not belong to this project');
@@ -124,7 +131,7 @@ export async function createTask(projectId: string, actorId: string, input: Part
     target: { kind: 'task', id: task._id },
     metadata: { title: task.title, status: task.status, priority: task.priority },
   });
-  await notifyAssignees(projectId, actorId, task);
+  await notifyAssignees(projectId, actorId, task, projectName);
   return task;
 }
 
@@ -139,7 +146,13 @@ export interface UpdateInput {
   expectedVersion?: number;
 }
 
-export async function updateTask(projectId: string, taskId: string, actorId: string, input: UpdateInput): Promise<TaskDoc> {
+export async function updateTask(
+  projectId: string,
+  taskId: string,
+  actorId: string,
+  input: UpdateInput,
+  projectName?: string,
+): Promise<TaskDoc> {
   const filter: Record<string, unknown> = { _id: taskId, project: projectId };
   if (typeof input.expectedVersion === 'number') filter.version = input.expectedVersion;
 
@@ -182,7 +195,7 @@ export async function updateTask(projectId: string, taskId: string, actorId: str
   });
 
   if (input.assignees !== undefined) {
-    await notifyAssignees(projectId, actorId, updated);
+    await notifyAssignees(projectId, actorId, updated, projectName);
   }
 
   return updated;
@@ -237,20 +250,26 @@ export async function bulkDelete(projectId: string, actorId: string, taskIds: st
   return { deleted: result.deletedCount };
 }
 
-async function notifyAssignees(projectId: string, actorId: string, task: TaskDoc) {
+async function notifyAssignees(
+  projectId: string,
+  actorId: string,
+  task: TaskDoc,
+  knownProjectName?: string,
+) {
   if (!task.assignees || task.assignees.length === 0) return;
-  const project = await Project.findById(projectId).select('name').lean();
-  const docs = task.assignees
-    .filter((id) => String(id) !== actorId)
-    .map((userId) => ({
-      user: userId,
-      kind: 'task.assigned' as const,
-      project: task.project,
-      task: task._id,
-      actor: new Types.ObjectId(actorId),
-      message: `You were assigned to "${task.title}" in ${project?.name ?? 'a project'}`,
-    }));
-  if (docs.length) await Notification.insertMany(docs);
+  const recipientIds = task.assignees.filter((id) => String(id) !== actorId);
+  if (recipientIds.length === 0) return;
+  const projectName =
+    knownProjectName ?? (await Project.findById(projectId).select('name').lean())?.name ?? 'a project';
+  const docs = recipientIds.map((userId) => ({
+    user: userId,
+    kind: 'task.assigned' as const,
+    project: task.project,
+    task: task._id,
+    actor: new Types.ObjectId(actorId),
+    message: `You were assigned to "${task.title}" in ${projectName}`,
+  }));
+  await Notification.insertMany(docs);
 }
 
 export function invalidateProjectTaskCache(projectId: string) {

@@ -14,6 +14,13 @@ export interface AuthUser {
 
 export type ProjectRole = 'admin' | 'member' | 'viewer';
 
+export interface RequestProjectSummary {
+  _id: string;
+  name: string;
+  owner: string;
+  memberIds: string[];
+}
+
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace Express {
@@ -22,6 +29,8 @@ declare global {
       /** Resolved project membership for the current request, set by requireProjectRole. */
       projectRole?: ProjectRole;
       projectId?: string;
+      /** Cached per-request project summary populated by requireProjectRole. */
+      project?: RequestProjectSummary;
     }
   }
 }
