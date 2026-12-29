@@ -5,8 +5,10 @@ import { env } from './config/env';
 import { logger } from './config/logger';
 import { getEmail } from './services/email';
 import { flushAllWhiteboards } from './services/whiteboardService';
+import { closeRedis, initRedis } from './cache/redisClient';
 
 getEmail();
+void initRedis();
 
 // Local + Render bootstrap.
 // On Vercel `experimentalServices`, this file is NOT used — Vercel imports the
@@ -17,7 +19,7 @@ server.listen(env.PORT, () => {
 
 const shutdown = (signal: string) => {
   logger.info({ signal }, 'Shutting down');
-  void flushAllWhiteboards().finally(() => {
+  void Promise.allSettled([flushAllWhiteboards(), closeRedis()]).finally(() => {
     server.close(() => process.exit(0));
   });
   setTimeout(() => process.exit(1), 10_000).unref();

@@ -113,7 +113,7 @@ export const addComment = asyncHandler(async (req, res) => {
   task.version += 1;
 
   await task.save();
-  svc.invalidateProjectTaskCache(req.projectId!);
+  await svc.invalidateProjectTaskCache(req.projectId!);
 
   const updatedTask = await Task.findById(task._id)
     .populate('assignees', 'name email avatarUrl')

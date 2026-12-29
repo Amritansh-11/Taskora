@@ -7,7 +7,7 @@ import { Notification } from '../models/Notification';
 import { Task } from '../models/Task';
 import { File as FileModel } from '../models/File';
 import { Activity } from '../models/Activity';
-import { logActivity } from './activityService';
+import { invalidateProjectActivityCache, logActivity } from './activityService';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
 import { signToken, verifyToken, type InvitePayload } from '../utils/jwt';
 import { parseDurationMs } from '../utils/ms';
@@ -15,11 +15,22 @@ import { invitationEmail, sendEmail } from './emailService';
 import { emitToUser } from '../sockets/emit';
 import { env } from '../config/env';
 import { logger } from '../config/logger';
-import { memoryCache, cacheKey } from '../cache/memoryCache';
+import { CACHE_TTL, cacheService } from '../cache/cacheService';
+import { cacheKey } from '../cache/memoryCache';
 import { invalidateProjectTaskCache } from './taskService';
+import { invalidateProjectSprintCache } from './sprint.service';
 import { escapeRegex } from '../utils/regex';
 
-const PROJECT_LIST_TTL = 30;
+const PROJECT_LIST_TTL = CACHE_TTL.PROJECT_LIST;
+
+function isListResult(v: unknown): v is { items: unknown[]; total: number } {
+  return (
+    typeof v === 'object' &&
+    v !== null &&
+    Array.isArray((v as { items?: unknown }).items) &&
+    typeof (v as { total?: unknown }).total === 'number'
+  );
+}
 
 interface ListOpts {
   userId: string;
@@ -30,34 +41,37 @@ interface ListOpts {
 }
 
 export async function listProjectsForUser(opts: ListOpts) {
-  const cacheable = !opts.search;
-  const key = cacheKey('projects', opts.userId, opts.status ?? '', opts.page, opts.limit);
-  if (cacheable) {
-    const cached = memoryCache.get<{ items: unknown[]; total: number }>(key);
-    if (cached) return cached;
-  }
+  const loader = async () => {
+    const uid = new Types.ObjectId(opts.userId);
+    const filter: Record<string, unknown> = {
+      $or: [{ owner: uid }, { 'members.user': uid }],
+    };
+    if (opts.status) filter.status = opts.status;
+    if (opts.search) filter.name = { $regex: escapeRegex(opts.search), $options: 'i' };
 
-  const uid = new Types.ObjectId(opts.userId);
-  const filter: Record<string, unknown> = {
-    $or: [{ owner: uid }, { 'members.user': uid }],
+    const [items, total] = await Promise.all([
+      Project.find(filter)
+        .sort({ updatedAt: -1 })
+        .skip((opts.page - 1) * opts.limit)
+        .limit(opts.limit)
+        .populate('owner', 'name email avatarUrl')
+        .populate('members.user', 'name email avatarUrl')
+        .lean(),
+      Project.countDocuments(filter),
+    ]);
+
+    return { items, total };
   };
-  if (opts.status) filter.status = opts.status;
-  if (opts.search) filter.name = { $regex: escapeRegex(opts.search), $options: 'i' };
 
-  const [items, total] = await Promise.all([
-    Project.find(filter)
-      .sort({ updatedAt: -1 })
-      .skip((opts.page - 1) * opts.limit)
-      .limit(opts.limit)
-      .populate('owner', 'name email avatarUrl')
-      .populate('members.user', 'name email avatarUrl')
-      .lean(),
-    Project.countDocuments(filter),
-  ]);
+  if (opts.search) return loader();
 
-  const result = { items, total };
-  if (cacheable) memoryCache.set(key, result, PROJECT_LIST_TTL);
-  return result;
+  return cacheService.getOrSetScoped({
+    scope: `projects:${opts.userId}`,
+    subKey: cacheKey(opts.status ?? 'all', opts.page, opts.limit),
+    ttlSeconds: PROJECT_LIST_TTL,
+    validate: isListResult,
+    loader,
+  });
 }
 
 function extractUserId(ref: unknown): string | null {
@@ -70,7 +84,7 @@ function extractUserId(ref: unknown): string | null {
   return String(ref);
 }
 
-export function invalidateProjectMembersCache(
+export async function invalidateProjectMembersCache(
   project: { owner?: unknown; members?: { user?: unknown }[] },
   extraUserIds: (string | undefined | null)[] = [],
 ) {
@@ -84,13 +98,11 @@ export function invalidateProjectMembersCache(
   for (const id of extraUserIds) {
     if (id) userIds.add(id);
   }
-  for (const uid of userIds) {
-    invalidateUserProjectCache(uid);
-  }
+  await Promise.all(Array.from(userIds).map((uid) => invalidateUserProjectCache(uid)));
 }
 
-export function invalidateUserProjectCache(userId: string) {
-  memoryCache.invalidatePrefix(`projects:${userId}`);
+export async function invalidateUserProjectCache(userId: string) {
+  await cacheService.invalidateScope(`projects:${userId}`);
 }
 
 export async function getProjectById(projectId: string) {
@@ -110,7 +122,7 @@ export async function createProject(userId: string, input: { name: string; descr
     members: [{ user: new Types.ObjectId(userId), role: 'admin', joinedAt: new Date() }],
     status: 'active',
   });
-  invalidateUserProjectCache(userId);
+  await invalidateUserProjectCache(userId);
   await logActivity({
     project: project._id,
     actor: userId,
@@ -135,7 +147,7 @@ export async function updateProject(
 
   if (!project) throw new NotFoundError('Project not found');
 
-  invalidateProjectMembersCache(project, [userId]);
+  await invalidateProjectMembersCache(project, [userId]);
 
   await logActivity({
     project: project._id,
@@ -161,8 +173,12 @@ export async function deleteProject(projectId: string, userId: string) {
     Invitation.deleteMany({ project: project._id }),
   ]);
   await project.deleteOne();
-  invalidateProjectMembersCache(project, [userId]);
-  invalidateProjectTaskCache(projectId);
+  await Promise.all([
+    invalidateProjectMembersCache(project, [userId]),
+    invalidateProjectTaskCache(projectId),
+    invalidateProjectSprintCache(projectId),
+    invalidateProjectActivityCache(projectId),
+  ]);
 }
 
 function hashInviteToken(token: string): string {
@@ -387,7 +403,7 @@ async function finalizeInvitationAcceptance(invite: InvitationDoc, user: UserDoc
   invite.acceptedBy = user._id;
   await invite.save();
 
-  invalidateProjectMembersCache(project, [userId]);
+  await invalidateProjectMembersCache(project, [userId]);
   await logActivity({
     project: project._id,
     actor: userId,
@@ -476,7 +492,7 @@ export async function changeMemberRole(projectId: string, actorId: string, targe
   member.role = role;
   await project.save();
 
-  invalidateProjectMembersCache(project, [actorId, targetUserId]);
+  await invalidateProjectMembersCache(project, [actorId, targetUserId]);
 
   await logActivity({
     project: project._id,
@@ -510,7 +526,7 @@ export async function removeMember(projectId: string, actorId: string, targetUse
 
   await project.save();
 
-  invalidateProjectMembersCache(project, [actorId, targetUserId]);
+  await invalidateProjectMembersCache(project, [actorId, targetUserId]);
 
   await logActivity({
     project: project._id,

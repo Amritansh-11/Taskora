@@ -96,6 +96,18 @@ CORS_ORIGINS: z.string().default('http://localhost:3000,https://sync-main.vercel
   ),
   LIVEKIT_API_KEY: optionalNonEmptyString(),
   LIVEKIT_API_SECRET: optionalNonEmptyString(),
+
+  // === Cache (Upstash Redis — optional; falls back to in-memory cache) ===
+  REDIS_URL: z.preprocess(
+    emptyToUndefined,
+    z
+      .string()
+      .refine(
+        (v) => v.startsWith('redis://') || v.startsWith('rediss://'),
+        'REDIS_URL must start with redis:// or rediss://',
+      )
+      .optional(),
+  ),
 });
 
 const parsed = EnvSchema.safeParse(process.env);

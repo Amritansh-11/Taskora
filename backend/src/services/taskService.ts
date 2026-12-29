@@ -5,10 +5,19 @@ import { Project } from '../models/Project';
 import { Sprint } from '../models/Sprint';
 import { logActivity } from './activityService';
 import { BadRequestError, ConflictError, NotFoundError } from '../utils/errors';
-import { memoryCache, cacheKey } from '../cache/memoryCache';
+import { CACHE_TTL, cacheService, hashCacheParts } from '../cache/cacheService';
 import { escapeRegex } from '../utils/regex';
 
-const TASK_LIST_TTL = 15;
+const TASK_LIST_TTL = CACHE_TTL.TASK_LIST;
+
+function isListResult(v: unknown): v is { items: unknown[]; total: number } {
+  return (
+    typeof v === 'object' &&
+    v !== null &&
+    Array.isArray((v as { items?: unknown }).items) &&
+    typeof (v as { total?: unknown }).total === 'number'
+  );
+}
 
 export interface ListOpts {
   projectId: string;
@@ -24,15 +33,53 @@ export interface ListOpts {
   limit: number;
 }
 
-function invalidateTaskCache(projectId: string) {
-  memoryCache.invalidatePrefix(`tasks:${projectId}`);
+async function invalidateTaskCache(projectId: string) {
+  await cacheService.invalidateScope(`tasks:${projectId}`);
 }
 
 export async function listTasks(opts: ListOpts) {
-  const cacheable = !opts.search;
-  const key = cacheKey(
-    'tasks',
-    opts.projectId,
+  const loader = async () => {
+    const filter: Record<string, unknown> = { project: new Types.ObjectId(opts.projectId) };
+    if (opts.status) filter.status = opts.status;
+    if (opts.priority) filter.priority = opts.priority;
+    if (opts.assignee) filter.assignees = new Types.ObjectId(opts.assignee);
+    if (opts.sprintId) filter.sprintId = new Types.ObjectId(opts.sprintId);
+    if (opts.dueFrom || opts.dueTo) {
+      const dueRange: Record<string, Date> = {};
+      if (opts.dueFrom) dueRange.$gte = opts.dueFrom;
+      if (opts.dueTo) dueRange.$lte = opts.dueTo;
+      filter.dueDate = dueRange;
+    }
+    if (opts.search) {
+      const safeSearch = escapeRegex(opts.search);
+      filter.$or = [
+        { title: { $regex: safeSearch, $options: 'i' } },
+        { description: { $regex: safeSearch, $options: 'i' } },
+      ];
+    }
+
+    const sortObj: Record<string, 1 | -1> = {};
+    const field = opts.sort.replace(/^-/, '');
+    sortObj[field] = opts.sort.startsWith('-') ? -1 : 1;
+
+    const [items, total] = await Promise.all([
+      Task.find(filter)
+        .select('-comments')
+        .sort(sortObj)
+        .skip((opts.page - 1) * opts.limit)
+        .limit(opts.limit)
+        .populate('assignees', 'name email avatarUrl')
+        .populate('createdBy', 'name email avatarUrl')
+        .lean(),
+      Task.countDocuments(filter),
+    ]);
+
+    return { items, total };
+  };
+
+  if (opts.search) return loader();
+
+  const subKey = hashCacheParts(
     opts.status ?? '',
     opts.priority ?? '',
     opts.assignee ?? '',
@@ -43,49 +90,14 @@ export async function listTasks(opts: ListOpts) {
     opts.page,
     opts.limit,
   );
-  if (cacheable) {
-    const cached = memoryCache.get<{ items: unknown[]; total: number }>(key);
-    if (cached) return cached;
-  }
 
-  const filter: Record<string, unknown> = { project: new Types.ObjectId(opts.projectId) };
-  if (opts.status) filter.status = opts.status;
-  if (opts.priority) filter.priority = opts.priority;
-  if (opts.assignee) filter.assignees = new Types.ObjectId(opts.assignee);
-  if (opts.sprintId) filter.sprintId = new Types.ObjectId(opts.sprintId);
-  if (opts.dueFrom || opts.dueTo) {
-    const dueRange: Record<string, Date> = {};
-    if (opts.dueFrom) dueRange.$gte = opts.dueFrom;
-    if (opts.dueTo) dueRange.$lte = opts.dueTo;
-    filter.dueDate = dueRange;
-  }
-  if (opts.search) {
-    const safeSearch = escapeRegex(opts.search);
-    filter.$or = [
-      { title: { $regex: safeSearch, $options: 'i' } },
-      { description: { $regex: safeSearch, $options: 'i' } },
-    ];
-  }
-
-  const sortObj: Record<string, 1 | -1> = {};
-  const field = opts.sort.replace(/^-/, '');
-  sortObj[field] = opts.sort.startsWith('-') ? -1 : 1;
-
-  const [items, total] = await Promise.all([
-    Task.find(filter)
-      .select('-comments')
-      .sort(sortObj)
-      .skip((opts.page - 1) * opts.limit)
-      .limit(opts.limit)
-      .populate('assignees', 'name email avatarUrl')
-      .populate('createdBy', 'name email avatarUrl')
-      .lean(),
-    Task.countDocuments(filter),
-  ]);
-
-  const result = { items, total };
-  if (cacheable) memoryCache.set(key, result, TASK_LIST_TTL);
-  return result;
+  return cacheService.getOrSetScoped({
+    scope: `tasks:${opts.projectId}`,
+    subKey,
+    ttlSeconds: TASK_LIST_TTL,
+    validate: isListResult,
+    loader,
+  });
 }
 
 export async function getTask(projectId: string, taskId: string) {
@@ -123,7 +135,7 @@ export async function createTask(
     updatedBy: new Types.ObjectId(actorId),
     version: 0,
   });
-  invalidateTaskCache(projectId);
+  await invalidateTaskCache(projectId);
   await logActivity({
     project: projectId,
     actor: actorId,
@@ -183,7 +195,7 @@ export async function updateTask(
     throw new ConflictError('Task was modified by someone else — please reload', { code: 'VERSION_CONFLICT' });
   }
 
-  invalidateTaskCache(projectId);
+  await invalidateTaskCache(projectId);
 
   const action = input.status !== undefined ? 'task.status_changed' : 'task.updated';
   await logActivity({
@@ -204,7 +216,7 @@ export async function updateTask(
 export async function deleteTask(projectId: string, taskId: string, actorId: string) {
   const task = await Task.findOneAndDelete({ _id: taskId, project: projectId });
   if (!task) throw new NotFoundError('Task not found');
-  invalidateTaskCache(projectId);
+  await invalidateTaskCache(projectId);
   await logActivity({
     project: projectId,
     actor: actorId,
@@ -225,7 +237,7 @@ export async function bulkUpdate(projectId: string, actorId: string, taskIds: st
     { _id: { $in: taskIds.map((id) => new Types.ObjectId(id)) }, project: projectId },
     { $set, $inc: { version: 1 } },
   );
-  invalidateTaskCache(projectId);
+  await invalidateTaskCache(projectId);
   await logActivity({
     project: projectId,
     actor: actorId,
@@ -240,7 +252,7 @@ export async function bulkDelete(projectId: string, actorId: string, taskIds: st
     _id: { $in: taskIds.map((id) => new Types.ObjectId(id)) },
     project: projectId,
   });
-  invalidateTaskCache(projectId);
+  await invalidateTaskCache(projectId);
   await logActivity({
     project: projectId,
     actor: actorId,
@@ -272,6 +284,6 @@ async function notifyAssignees(
   await Notification.insertMany(docs);
 }
 
-export function invalidateProjectTaskCache(projectId: string) {
-  invalidateTaskCache(projectId);
+export async function invalidateProjectTaskCache(projectId: string) {
+  await invalidateTaskCache(projectId);
 }

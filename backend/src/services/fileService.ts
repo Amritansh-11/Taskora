@@ -89,7 +89,7 @@ export async function uploadFile(opts: {
       },
       $inc: { version: 1 },
     });
-    invalidateProjectTaskCache(opts.projectId);
+    await invalidateProjectTaskCache(opts.projectId);
     await logActivity({
       project: opts.projectId,
       actor: opts.actorId,
@@ -138,7 +138,7 @@ export async function deleteFile(projectId: string, fileId: string, actorId: str
       $pull: { attachments: { fileId: file._id } },
       $inc: { version: 1 },
     });
-    invalidateProjectTaskCache(projectId);
+    await invalidateProjectTaskCache(projectId);
     await logActivity({
       project: projectId,
       actor: actorId,

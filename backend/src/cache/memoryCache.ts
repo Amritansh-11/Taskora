@@ -37,7 +37,17 @@ cache.on('expired', (key: string) => {
 
 cache.on('flush', () => {
   keyOrder.clear();
+  for (const listener of flushListeners) listener();
 });
+
+const flushListeners = new Set<() => void>();
+
+export function onMemoryCacheFlush(listener: () => void): () => void {
+  flushListeners.add(listener);
+  return () => {
+    flushListeners.delete(listener);
+  };
+}
 
 function pruneExpiredKeys() {
   const now = Date.now();
