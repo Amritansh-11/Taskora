@@ -114,6 +114,10 @@ export async function getFileMeta(projectId: string, fileId: string) {
   return file;
 }
 
+export function getStorageProviderName(): string {
+  return getStorage().name;
+}
+
 export async function signedDownloadUrl(file: Awaited<ReturnType<typeof getFileMeta>>) {
   return getStorage().signedDownloadUrl({
     url: file.url,

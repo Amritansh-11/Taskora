@@ -139,6 +139,31 @@ describe('File upload', () => {
     expect(authDownload.status).toBe(302);
     expect(authDownload.headers.location).toBe('https://signed.s3.test/object?sig=1');
     expect(mockGetSignedUrl).toHaveBeenCalledTimes(1);
+
+    const origFetch = global.fetch;
+    const fetchSpy = jest.fn(async () => new Response(png, { status: 200 }));
+    global.fetch = fetchSpy as unknown as typeof fetch;
+    try {
+      const streamDownload = await request(app)
+        .get(`/api/projects/${projectId}/files/${fileId}/download?stream=1`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(streamDownload.status).toBe(200);
+      expect(Buffer.from(streamDownload.body)).toEqual(png);
+      expect(streamDownload.headers['content-disposition']).toContain('filename="tiny.png"');
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(fetchSpy).toHaveBeenCalledWith('https://signed.s3.test/object?sig=1');
+
+      // S3 must NOT bypass presigned URL failures with an unsigned file.url fallback
+      fetchSpy.mockResolvedValueOnce(new Response('Denied', { status: 403 }));
+      const failedStream = await request(app)
+        .get(`/api/projects/${projectId}/files/${fileId}/download?stream=1`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(failedStream.status).toBe(502);
+      expect(failedStream.body.error.code).toBe('STORAGE_FETCH_FAILED');
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    } finally {
+      global.fetch = origFetch;
+    }
   });
 
   it('rejects disallowed mime types independently', async () => {
