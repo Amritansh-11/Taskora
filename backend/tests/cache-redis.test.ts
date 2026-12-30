@@ -85,11 +85,32 @@ class InMemoryMockRedis implements RedisClientLike {
     return next;
   }
 
+  async decr(key: string): Promise<number> {
+    this.calls.push(`DECR ${key}`);
+    const next = Number(this.store.get(key) ?? '0') - 1;
+    this.store.set(key, String(next));
+    return next;
+  }
+
   async expire(key: string, seconds: number): Promise<number> {
     this.calls.push(`EXPIRE ${key} ${seconds}`);
     if (!this.store.has(key)) return 0;
     this.ttls.set(key, seconds);
     return 1;
+  }
+
+  async pexpire(key: string, milliseconds: number): Promise<number> {
+    this.calls.push(`PEXPIRE ${key} ${milliseconds}`);
+    if (!this.store.has(key)) return 0;
+    this.ttls.set(key, Math.ceil(milliseconds / 1000));
+    return 1;
+  }
+
+  async pttl(key: string): Promise<number> {
+    this.calls.push(`PTTL ${key}`);
+    if (!this.store.has(key)) return -2;
+    const sec = this.ttls.get(key);
+    return sec !== undefined ? sec * 1000 : -1;
   }
 
   async scan(cursor: string | number, ...args: (string | number)[]): Promise<[string, string[]]> {
@@ -100,6 +121,10 @@ class InMemoryMockRedis implements RedisClientLike {
     const prefix = pattern.endsWith('*') ? pattern.slice(0, -1) : pattern;
     const keys = Array.from(this.store.keys()).filter((k) => k.startsWith(prefix));
     return ['0', keys];
+  }
+
+  async eval(): Promise<unknown> {
+    throw new Error('EVAL not used in cache-redis tests');
   }
 
   async quit(): Promise<string> {

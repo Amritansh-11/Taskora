@@ -8,8 +8,12 @@ export interface RedisClientLike {
   set(key: string, value: string, expiryMode?: 'EX', time?: number): Promise<'OK' | null>;
   del(...keys: string[]): Promise<number>;
   incr(key: string): Promise<number>;
+  decr(key: string): Promise<number>;
   expire(key: string, seconds: number): Promise<number>;
+  pexpire(key: string, milliseconds: number): Promise<number>;
+  pttl(key: string): Promise<number>;
   scan(cursor: string | number, ...args: (string | number)[]): Promise<[string, string[]]>;
+  eval(script: string | Buffer, numkeys: number | string, ...args: (string | Buffer | number)[]): Promise<unknown>;
   connect?(): Promise<void>;
   quit(): Promise<string>;
   disconnect(reconnect?: boolean): void;
